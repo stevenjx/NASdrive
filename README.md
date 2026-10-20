@@ -78,6 +78,11 @@ npm run dev       # 改 app/ 下的文件自动重建
 CI 见 [.github/workflows/build.yml](.github/workflows/build.yml)：
 推送到 `main` 产出构建产物，手动触发会创建/更新一个草稿 Release。
 
+> 上游 `blackbearreloaded/ps5-homebrew-ui` 与 `ps5-opengl` 已从 GitHub 删除，
+> 因此框架源码改从 [stevenjx/ps5-homebrew-ui](https://github.com/stevenjx/ps5-homebrew-ui)
+> 获取（同一 revision `4bd9425`），OpenGL SDK 压缩包放在该仓库的 `deps-1` release 里，
+> sha256 与原地址一致。`ps5-react/dependencies.lock.json` 只改了这一个 URL。
+
 ## 开发
 
 | 目录 | 说明 |

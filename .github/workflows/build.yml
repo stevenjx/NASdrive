@@ -52,6 +52,17 @@ jobs:
           path: ps5-react/.deps
           key: deps-${{ hashFiles('ps5-react/dependencies.lock.json') }}
 
+      - name: Fetch the mirrored OpenGL SDK
+        # 上游 blackbearreloaded/ps5-homebrew-ui 与 ps5-opengl 已从 GitHub 删除：
+        # 框架源码指向 stevenjx/ps5-homebrew-ui（同一 revision），
+        # OpenGL SDK 压缩包放在该仓库的 deps-1 release 里（sha256 未变）。
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download deps-1 -R stevenjx/ps5-homebrew-ui \
+            -p 'ps5-opengl-sdk-1.0.0.tar.gz' -D ps5-react/.deps --clobber
+          ls -lh ps5-react/.deps/ps5-opengl-sdk-1.0.0.tar.gz
+
       - name: Build the app
         working-directory: ps5-react
         run: python3 tools/build_ps5.py --app-dir "$GITHUB_WORKSPACE/app" --llvm /usr/bin
