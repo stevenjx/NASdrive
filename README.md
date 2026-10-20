@@ -1,3 +1,8 @@
+<p align="center">
+  <a href="https://github.com/stevenjx/NASdrive/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/stevenjx/NASdrive?label=release&color=2a2a2f"></a>
+  <a href="https://github.com/stevenjx/NASdrive/actions/workflows/build.yml"><img alt="build" src="https://github.com/stevenjx/NASdrive/actions/workflows/build.yml/badge.svg"></a>
+</p>
+
 # NASdrive
 
 **PS5 上的局域网游戏库。** 配合 [ps5-manager](https://github.com/stevenjx/ps5-manager)，
