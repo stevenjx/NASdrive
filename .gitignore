@@ -1,0 +1,14 @@
+# Downloaded sources and build output
+.deps/
+.build/
+dist/
+node_modules/
+/NASdrive.exfat
+
+# Python
+__pycache__/
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db

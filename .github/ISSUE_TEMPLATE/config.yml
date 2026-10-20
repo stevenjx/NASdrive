@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安装教程
+    url: https://github.com/stevenjx/NASdrive#安装
+    about: 用 ShadowMount+ 安装 NASdrive.exfat 的步骤。
+  - name: 常见问题
+    url: https://github.com/stevenjx/NASdrive#常见问题
+    about: 找不到 NAS、封面空白、安装失败等问题的排查。
+  - name: ps5-manager
+    url: https://github.com/stevenjx/ps5-manager/issues
+    about: NAS 端的问题（扫描、刮削、下载地址）请提到那边。

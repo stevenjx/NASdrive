@@ -1,0 +1,30 @@
+{
+  "name": "nasdrive",
+  "private": true,
+  "description": "NASdrive：PS5 上的局域网游戏库前端，配合 ps5-manager 使用。",
+  "//": [
+    "JSON has no comments; npm ignores this key.",
+    "",
+    "setup      Run once after cloning. Installs every dependency: the apt or Homebrew packages",
+    "           for the preview, the PS5 build and the tests (asks for sudo on Linux), Pillow, and",
+    "           the framework's npm packages. See packaging/setup.sh.",
+    "build      Builds the PS5 app, then packages NASdrive.exfat here, like the GitHub workflow.",
+    "           Needs LLVM 18, cmake, ninja, nasm, exfatprogs; asks for sudo to mount the image",
+    "           while filling it. See packaging/build.sh.",
+    "build:app  The PS5 build only, into ps5-react/dist/PPSA99058. No sudo.",
+    "preview    Opens the app in the desktop preview window on this PC. No PS5 toolchain needed.",
+    "dev        Same window, rebuilt and restarted on every save under app/. State resets.",
+    "test       The framework's checks; run after changing rendering or input in ps5-react/.",
+    "",
+    "CC=clang CXX=clang++: the preview is compiled with clang on every platform, since GCC",
+    "stops on a bounds warning in archive_preflight.cpp."
+  ],
+  "scripts": {
+    "setup": "bash packaging/setup.sh",
+    "build": "bash packaging/build.sh",
+    "build:app": "bash packaging/build.sh --no-package",
+    "preview": "cd ps5-react && CC=clang CXX=clang++ python3 tools/cli.py preview --app-dir ../app",
+    "dev": "cd ps5-react && CC=clang CXX=clang++ python3 tools/cli.py preview --app-dir ../app --watch",
+    "test": "cd ps5-react && CC=clang CXX=clang++ npm test"
+  }
+}

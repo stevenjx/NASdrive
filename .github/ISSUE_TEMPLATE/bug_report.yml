@@ -1,0 +1,63 @@
+name: 问题反馈
+description: NASdrive 的行为和预期不一样
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请尽量写清楚复现步骤。找不到 NAS、封面空白、安装失败这类问题，
+        先看一眼 [常见问题](https://github.com/stevenjx/NASdrive#常见问题)。
+
+  - type: input
+    id: version
+    attributes:
+      label: NASdrive 版本
+      description: 应用顶栏 / 设置页显示的版本号
+      placeholder: v1.0.0
+    validations:
+      required: true
+
+  - type: input
+    id: firmware
+    attributes:
+      label: PS5 系统版本
+      placeholder: "4.03"
+    validations:
+      required: true
+
+  - type: input
+    id: manager
+    attributes:
+      label: ps5-manager 版本与部署方式
+      description: Docker（host / 桥接）还是直接跑二进制，端口是多少
+      placeholder: v2.x，Docker host 网络，8280
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开「浏览」
+        2. 选中某款游戏
+        3. ……
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果与实际结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: 日志
+      description: 主机上的 `app.log`，或预览窗口终端输出；以 `[nas]` 开头的行最有用
+      render: text
+    validations:
+      required: false

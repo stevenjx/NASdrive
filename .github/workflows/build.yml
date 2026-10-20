@@ -1,0 +1,91 @@
+name: build
+
+# 推送到 main 只产出构建产物（Actions 里的 artifact），不打扰任何人；
+# 手动触发（Run workflow）额外创建一个草稿 Release，版本号取自 app/version.js。
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ps5:
+    name: Build NASdrive.exfat
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            clang-18 llvm-18 llvm-18-dev cmake ninja-build nodejs npm python3-venv \
+            zlib1g-dev build-essential pkg-config unzip zip curl zstd exfatprogs exfat-fuse
+          # 构建脚本要求不带版本号的 clang / llvm-config。
+          for tool in clang clang++ llvm-config; do
+            sudo ln -sf "/usr/bin/$tool-18" "/usr/local/bin/$tool"
+          done
+          clang --version | head -1
+          llvm-config --version
+
+      - name: Install the Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --disable-pip-version-check -r ps5-react/requirements.txt
+          # 构建过程会自己调用 python3，venv 放进 PATH。
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Cache the downloaded sources
+        uses: actions/cache@v4
+        with:
+          path: ps5-react/.deps
+          key: deps-${{ hashFiles('ps5-react/dependencies.lock.json') }}
+
+      - name: Build the app
+        working-directory: ps5-react
+        run: python3 tools/build_ps5.py --app-dir "$GITHUB_WORKSPACE/app" --llvm /usr/bin
+
+      - name: Package the exFAT image
+        run: |
+          sudo bash packaging/make-exfat.sh ps5-react/dist/PPSA99058 NASdrive.exfat NASDRIVE
+          sudo chown "$(id -u):$(id -g)" NASdrive.exfat
+          ls -l NASdrive.exfat ps5-react/dist/
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: NASdrive
+          path: |
+            NASdrive.exfat
+            ps5-react/dist/PPSA99058.receipt.json
+          if-no-files-found: error
+
+      - name: Draft release
+        # 只有手动触发才建 Release：草稿只有维护者可见，测过的文件发布出去才算数。
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/.*var VERSION = "\([^"]*\)".*/\1/p' app/version.js)
+          test -n "$version" || { echo "app/version.js 里没有 VERSION" >&2; exit 1; }
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" NASdrive.exfat --clobber
+            gh release edit "$tag" --target "$GITHUB_SHA"
+          else
+            gh release create "$tag" NASdrive.exfat --draft --target "$GITHUB_SHA" \
+              --title "NASdrive $tag" --notes "构建自 $GITHUB_SHA"
+          fi
+          gh release view "$tag" --json isDraft,tagName,assets \
+            --jq '"\(.tagName) draft=\(.isDraft) " + ([.assets[] | "\(.name) \(.size)"] | join(", "))'
