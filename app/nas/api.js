@@ -13,7 +13,6 @@
 import { Http } from "@ps5-react/core";
 
 export const DEFAULT_PORT = 8280;
-export const API_VERSION = 2;
 export const SERVICE = "ps5-manager";
 
 export function serverURL(server) {
