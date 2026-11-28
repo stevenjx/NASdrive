@@ -19,6 +19,7 @@ import { Cover } from '../ui/Cover.jsx';
 import { Icon } from '../ui/Icon.jsx';
 import { HINT } from '../ui/Legend.jsx';
 import { ProgressBar } from '../ui/ProgressBar.jsx';
+import { logical } from '../ui/scale.js';
 import { colors } from '../ui/colors.js';
 import { FileSystem, FocusScope, ScrollView, Text, View } from '@ps5-react/core';
 
@@ -86,7 +87,9 @@ import { FileSystem, FocusScope, ScrollView, Text, View } from '@ps5-react/core'
                 {[job.titleId, job.sizeBytes ? formatBytes(job.sizeBytes) : ""].filter(Boolean).join(" \xB7 ")}
               </Text>
             </View>
-            <ProgressBar fraction={done ? 1 : fraction} width={870} active={job.phase === "downloading" || job.phase === "installing"} />
+            {/* ProgressBar 按 1280 基准换算（内部 px()），这里传的是渲染像素宽度，要先用 logical() 折回去，
+                否则 870 会被放大 1.5 倍盖住右侧的按钮。 */}
+            <ProgressBar fraction={done ? 1 : fraction} width={logical(870)} active={job.phase === "downloading" || job.phase === "installing"} />
             <Text style={{ width: 870, fontFamily: "Inter-Regular", fontSize: 21, color: failed ? "#f2f2f3" : "#a3a3ab", numberOfLines: 2, ellipsizeMode: "tail", lineHeight: 30 }}>
               {failed && job.error ? job.error : `${phaseText(t, job)}${amount ? ` \xB7 ${amount}` : ""}`}
             </Text>
