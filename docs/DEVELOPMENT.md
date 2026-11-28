@@ -23,7 +23,15 @@ bundle 是运行时读的，所以改 `app/` 下的代码不需要重编二进�
 cd ps5-react && python3 tools/cli.py doctor
 ```
 
-构建镜像还需要 LLVM 18、CMake、Ninja、NASM 与 `exfatprogs`（macOS 用 `brew install llvm@18 exfatprogs`）。
+构建镜像需要 LLVM 18、CMake、Ninja、NASM、`curl`、`unzip`、`zip`。Linux 另外要 `exfatprogs`；
+macOS 走系统的 `hdiutil` + `newfs_exfat`，**不需要 root，也不需要 exfatprogs**：
+
+```bash
+npm run build     # 交叉编译 + 打包，产物是仓库根目录的 NASdrive.exfat
+```
+
+如果报 `CMakeCache.txt directory ... is different`，说明 `.build/app/ps5` 是从别的目录带过来的
+旧缓存，删掉它重来即可：`rm -rf ps5-react/.build/app/ps5`。
 
 ## 代码地图
 
