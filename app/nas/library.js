@@ -2,11 +2,14 @@
 //
 // 整个应用只有这里会碰网络。界面读到的就是 catalog 里的内存数组，
 // 因此卡片、滑轨、筛选、搜索全部保持原样。
+//
+// 清单按 ETag 同步：服务端说没变就复用上次落盘的那份（nas/manifest-cache.js）。
 
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { setLibrary } from "../state/catalog.js";
-import { manifest as fetchManifest } from "./api.js";
+import { manifestSync } from "./api.js";
 import { discoverServers, findServer, forgetServer, parseAddress, rememberServer, verifyServer } from "./discovery.js";
+import { read as readManifest, write as writeManifest } from "./manifest-cache.js";
 import { toGames } from "./model.js";
 
 const LibraryContext = createContext(null);
@@ -26,6 +29,23 @@ function messageOf(error) {
   return error?.message || String(error);
 }
 
+/**
+ * 拉清单，能复用缓存就不重下。
+ *
+ * 库没变时服务端回 304，直接拿上次落盘的那份：省掉几 MB 传输，也省掉重新解析。
+ * 缓存读不出来（换了服务器 / 文件坏了）就退化成一次完整请求。
+ */
+async function syncManifest(server) {
+  const cached = readManifest(server);
+  const result = await manifestSync(server, { etag: cached?.etag });
+  if (result.notModified) {
+    // 只有手里有缓存才会带 etag 去问，正常一定命中；万一读不出来就重问一次，别把库清空。
+    return cached ? cached.payload : (await manifestSync(server)).payload;
+  }
+  writeManifest(server, result.etag, result.payload);
+  return result.payload;
+}
+
 export function LibraryProvider({ children }) {
   // 首帧就是"正在查找"：否则连接页会闪一下"没找到"。
   const [state, setState] = useState({ ...IDLE, status: "connecting" });
@@ -41,7 +61,7 @@ export function LibraryProvider({ children }) {
 
   const load = useCallback(async (server, { via = "" } = {}) => {
     setState((previous) => ({ ...previous, status: "connecting", server, via, error: "", errorCode: "" }));
-    const payload = await fetchManifest(server);
+    const payload = await syncManifest(server);
     const games = toGames(payload, server);
     setLibrary(games);
     const totalBytes = games.reduce((sum, game) => sum + (game.sizeBytes || 0), 0);
