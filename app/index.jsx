@@ -12,6 +12,7 @@ import { FilesScreen } from './files/FilesScreen.jsx';
 import { GameScreen } from './game/index.jsx';
 import { LocaleProvider, useLocale } from './i18n/index.js';
 import { LibraryProvider, useLibrary } from './nas/library.js';
+import { startCommandPolling } from './nas/commands.js';
 import { ServerScreen } from './nas/ServerScreen.jsx';
 import { SearchScreen } from './search/index.jsx';
 import { getGame, warmCovers } from './state/catalog.js';
@@ -41,7 +42,9 @@ import { VERSION } from './version.js';
   function App() {
     useInterfaceSounds();
     useInterfaceHaptics();
-    const { status } = useLibrary();
+    const { status, server } = useLibrary();
+    // 网页端点的「安装到 PS5」只能靠这里主动去取：主机没有可被连接的端口。
+    (0, useEffect)(() => startCommandPolling(server), [server]);
     (0, useEffect)(() => {
       if (status !== "ready" && status !== "empty") return void 0;
       const id = setTimeout(() => {
