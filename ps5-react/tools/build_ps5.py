@@ -298,6 +298,8 @@ def main():
         draw.text((48, 225), "React", font=font, fill="white")
         image.save(app / "sce_sys/icon0.png")
     shutil.rmtree(app / "fonts", ignore_errors=True)
+    # A language dropped from the app leaves its file behind otherwise: the copy below only overwrites.
+    shutil.rmtree(app / "i18n/locales", ignore_errors=True)
     for relative, source in resource_files(app_dir, config).items():
         target = app / relative
         target.parent.mkdir(parents=True, exist_ok=True)
