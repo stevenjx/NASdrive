@@ -33,6 +33,11 @@ npm run build     # 交叉编译 + 打包，产物是仓库根目录的 NASdrive
 如果报 `CMakeCache.txt directory ... is different`，说明 `.build/app/ps5` 是从别的目录带过来的
 旧缓存，删掉它重来即可：`rm -rf ps5-react/.build/app/ps5`。
 
+`ps5-react/dist/PPSA99058` 是**增量覆盖**的，构建不会清理旧文件。所以如果 `NASdrive.exfat`
+莫名变大，先看这个目录里有没有不该有的东西：exFAT 每个文件至少占一个 64 KiB 簇，
+几百个小 JSON 就能让镜像胖上百 MB（从 Overdrive 复制仓库时带进过 1960 个旧商店 JSON，
+就是靠这个把 318 MB 的包撑到 441 MB）。
+
 ## 代码地图
 
 | 文件 | 职责 |
