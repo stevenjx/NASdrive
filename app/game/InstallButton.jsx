@@ -13,7 +13,7 @@ import { useT } from '../i18n/index.js';
 import { installQueue, useInstalls } from '../nas/queue.js';
 import { driveName, storageRoots } from '../state/downloads.js';
 import { useNavActions } from '../state/nav.jsx';
-import { formatBytes } from '../state/size.js';
+import { formatBytes, formatDuration, formatSpeed } from '../state/size.js';
 import { MARGIN2 } from '../state/space.js';
 import { useFreeSpace } from './useFreeSpace.js';
 import { FocusRing } from '../ui/FocusRing.jsx';
@@ -115,6 +115,13 @@ import { Text, View, motion } from '@ps5-react/core';
       game.nas.hasPatch ? t2("nas.patch") : "",
       game.nas.hasDlc ? t2("nas.dlc") : "",
     ].filter(Boolean).join(" \xB7 ");
+    // 按钮里的百分比看不出还剩多久，这一行补上速度与预计剩余时间。
+    // 只在真正搬运数据时出现，其它阶段不占位。
+    const transferring = running && (job.phase === "downloading" || job.phase === "installing");
+    const eta = transferring ? formatDuration(job.eta) : "";
+    const transfer = transferring
+      ? [formatSpeed(job.speed), eta ? t2("downloads.timeLeft", { time: eta }) : ""].filter(Boolean).join(" \xB7 ")
+      : "";
 
     return /* @__PURE__ */ (0, jsxs)(View, { style: { width: 408, gap: 12 }, children: [
       /* @__PURE__ */ (0, jsxs)(View, { onPress: running || queued || done ? undefined : begin, autoFocus: true, focusKey: `download:${game.id}`, nextFocusDown: nextDown, style: (_state) => [
@@ -150,6 +157,7 @@ import { Text, View, motion } from '@ps5-react/core';
         /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Inter-Regular", fontSize: 21, color: "#8a8a94", lineHeight: 30 }, children: done ? t2("nas.phase.done") : failed ? t2("nas.phase.error") : running ? t2(`nas.phase.${job.phase}`, { step: job.step, steps: job.totalSteps }) : t2("nas.ready") }),
         /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Inter-Regular", fontSize: 21, color: "#8a8a94", lineHeight: 30 }, children: need ? formatBytes(need) : "" })
       ] }),
+      transfer ? /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Inter-Regular", fontSize: 21, color: "#a3a3ab", lineHeight: 30 }, children: transfer }) : null,
       problem ? /* @__PURE__ */ (0, jsx)(ProblemNote, { title: problem.title, action: problem.action }) : null,
       /* @__PURE__ */ (0, jsx)(
         Choice,

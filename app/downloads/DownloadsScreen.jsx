@@ -12,7 +12,7 @@ import { installQueue, useInstalls } from '../nas/queue.js';
 import { getGame } from '../state/catalog.js';
 import { driveName, storageRoots } from '../state/downloads.js';
 import { useNavActions } from '../state/nav.jsx';
-import { formatBytes } from '../state/size.js';
+import { formatBytes, formatDuration, formatSpeed } from '../state/size.js';
 import { Button2 } from '../ui/Button.jsx';
 import { ButtonHints } from '../ui/ButtonHints.jsx';
 import { Cover } from '../ui/Cover.jsx';
@@ -73,7 +73,14 @@ import { FileSystem, FocusScope, ScrollView, Text, View } from '@ps5-react/core'
     const fraction = Math.max(0, Math.min(1, job.fraction || 0));
     const done = job.phase === "done";
     const failed = job.phase === "error" || job.phase === "cancelled";
-    const amount = job.phase === "downloading" || job.phase === "installing" ? formatPercent2(Math.floor(fraction * 100)) : "";
+    const transferring = job.phase === "downloading" || job.phase === "installing";
+    const amount = transferring ? formatPercent2(Math.floor(fraction * 100)) : "";
+    // 速度与剩余时间只在真正搬运数据时才有意义；排队/准备阶段显示出来只会是 0。
+    const speed = transferring ? formatSpeed(job.speed) : "";
+    const eta = transferring ? formatDuration(job.eta) : "";
+    const detail = [phaseText(t, job), amount, speed, eta ? t("downloads.timeLeft", { time: eta }) : ""]
+      .filter(Boolean)
+      .join(" \xB7 ");
     return (
       <View style={{ overflow: "hidden", borderRadius: 18, borderWidth: 2, borderColor: "#2a2a2f", backgroundColor: "#17171a" }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 30, paddingHorizontal: 30, paddingVertical: 24 }}>
@@ -91,7 +98,7 @@ import { FileSystem, FocusScope, ScrollView, Text, View } from '@ps5-react/core'
                 否则 870 会被放大 1.5 倍盖住右侧的按钮。 */}
             <ProgressBar fraction={done ? 1 : fraction} width={logical(870)} active={job.phase === "downloading" || job.phase === "installing"} />
             <Text style={{ width: 870, fontFamily: "Inter-Regular", fontSize: 21, color: failed ? "#f2f2f3" : "#a3a3ab", numberOfLines: 2, ellipsizeMode: "tail", lineHeight: 30 }}>
-              {failed && job.error ? job.error : `${phaseText(t, job)}${amount ? ` \xB7 ${amount}` : ""}`}
+              {failed && job.error ? job.error : detail}
             </Text>
           </View>
           <View style={{ flexDirection: "row", gap: 12 }}>

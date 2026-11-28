@@ -96,6 +96,8 @@ function historyOf(jobs) {
  *   step/totalSteps   当前第几个包 / 共几个（本体、补丁、DLC）
  *   received/bytes    当前阶段已写字节 / 总字节
  *   fraction   0..1，跨全部包的总进度
+ *   speed      当前速度（字节/秒），非进行中时为 0
+ *   eta        预计剩余秒数，速度未知时为 0
  *   root       目标盘
  *   file       当前文件路径
  *   error      失败原因
@@ -160,6 +162,44 @@ export function createInstallQueue() {
     }
   };
 
+  // 速率估计。原生侧的进度是 250ms 轮询出来的，相邻两次回调的间隔并不均匀，
+  // 直接拿差值算速度会让数字疯狂跳动，所以按 0.4 秒采样一次再做指数滑动平均。
+  const meter = { at: 0, bytes: 0, speed: 0 };
+  const resetMeter = () => {
+    meter.at = 0;
+    meter.bytes = 0;
+    meter.speed = 0;
+  };
+  const sampleSpeed = (bytes) => {
+    const now = Date.now();
+    if (!meter.at) {
+      meter.at = now;
+      meter.bytes = bytes;
+      return 0;
+    }
+    const dt = (now - meter.at) / 1000;
+    if (dt < 0.4) return meter.speed;
+    const instant = Math.max(0, bytes - meter.bytes) / dt;
+    // 0.6 旧 + 0.4 新：跟得上速度变化，又不至于每 0.4 秒翻一次脸。
+    meter.speed = meter.speed > 0 ? meter.speed * 0.6 + instant * 0.4 : instant;
+    meter.at = now;
+    meter.bytes = bytes;
+    return meter.speed;
+  };
+
+  // 一次写完进度 / 速度 / 剩余时间。position 是「跨全部包」的字节位置，
+  // 与 fraction 用的是同一套坐标，所以剩余量直接是 totalBytes - position。
+  const reportProgress = (id, position, totalBytes, fields) => {
+    const speed = sampleSpeed(position);
+    const remain = Math.max(0, totalBytes - position);
+    patch(id, {
+      ...fields,
+      fraction: totalBytes ? Math.min(1, position / totalBytes) : 0,
+      speed,
+      eta: speed > 0 ? remain / speed : 0,
+    });
+  };
+
   // ctx 是本次运行的不变量（目标盘、总字节、标题），与 jobs 数组里的可变更新解耦：
   // patch() 会替换数组里的对象，直接读 job 字段会读到旧值。
   async function installOne(ctx, release, index, baseBytes) {
@@ -170,6 +210,8 @@ export function createInstallQueue() {
     await cleanup(path);
 
     const size = Number(release.size_bytes) || 0;
+    // 每个包都是一条新的字节流，速度要从头量。
+    resetMeter();
     patch(ctx.id, {
       phase: "downloading",
       step: index + 1,
@@ -177,17 +219,15 @@ export function createInstallQueue() {
       received: 0,
       bytes: size,
       fraction: ctx.totalBytes ? baseBytes / ctx.totalBytes : 0,
+      speed: 0,
+      eta: 0,
     });
 
     task = Downloads.enqueue({ url: release.url, destination: path });
     task.subscribe((progress) => {
       const received = Number(progress.written ?? progress.received) || 0;
       const total = Number(progress.total) || size;
-      patch(ctx.id, {
-        received,
-        bytes: total,
-        fraction: ctx.totalBytes ? (baseBytes + received) / ctx.totalBytes : 0,
-      });
+      reportProgress(ctx.id, baseBytes + received, ctx.totalBytes, { received, bytes: total });
     });
     await task.done;
     task = null;
@@ -198,11 +238,9 @@ export function createInstallQueue() {
     install.subscribe((progress) => {
       const written = Number(progress.written) || 0;
       const total = Number(progress.total) || size;
-      patch(ctx.id, {
-        received: written,
-        bytes: total,
-        fraction: ctx.totalBytes ? (baseBytes + (total ? (written / total) * size : 0)) / ctx.totalBytes : 0,
-      });
+      // 安装阶段报的是「这个包装了多少」，按包大小折算回全局字节位置。
+      const position = baseBytes + (total ? (written / total) * size : 0);
+      reportProgress(ctx.id, position, ctx.totalBytes, { received: written, bytes: total });
     });
     await install.done;
     task = null;
@@ -240,7 +278,7 @@ export function createInstallQueue() {
       patch(job.id, { totalBytes, fraction: totalBytes ? doneBytes / totalBytes : 1 });
     }
 
-    patch(job.id, { phase: "done", fraction: 1, received: totalBytes, bytes: totalBytes, finishedAt: Date.now() });
+    patch(job.id, { phase: "done", fraction: 1, received: totalBytes, bytes: totalBytes, speed: 0, eta: 0, finishedAt: Date.now() });
     persist();
   }
 
@@ -258,12 +296,14 @@ export function createInstallQueue() {
       const code = error?.code || "";
       if (cancelled || code === "cancelled") {
         if (currentFile) await cleanup(currentFile);
-        patch(next.id, { phase: "cancelled", error: "", errorCode: "", finishedAt: Date.now() });
+        patch(next.id, { phase: "cancelled", error: "", errorCode: "", speed: 0, eta: 0, finishedAt: Date.now() });
       } else {
         patch(next.id, {
           phase: "error",
           error: error?.message || String(error),
           errorCode: code,
+          speed: 0,
+          eta: 0,
           finishedAt: Date.now(),
         });
       }
