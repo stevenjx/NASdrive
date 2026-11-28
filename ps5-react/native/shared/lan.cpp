@@ -10,9 +10,11 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <ifaddrs.h>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <net/if.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -38,6 +40,42 @@ std::mutex mutex;
 std::map<std::uint32_t, std::shared_ptr<Task>> tasks;
 std::uint32_t next_id = 1;
 
+// 探测发往哪里：255.255.255.255，加上每张网卡的定向广播地址。
+//
+// macOS（以及部分 PS5 网络环境）对未绑定到具体网卡的 255.255.255.255 直接回
+// EADDRNOTAVAIL，而按网卡算出来的定向广播（如 10.10.10.255）是通的。两个都发，
+// 只要有一个发出去就算成功；服务端是同一台，重复的应答在下面按来源去重。
+std::vector<sockaddr_in> broadcast_targets(std::uint16_t port) {
+  std::vector<sockaddr_in> out;
+  sockaddr_in limited{};
+  limited.sin_family = AF_INET;
+  limited.sin_port = htons(port);
+  limited.sin_addr.s_addr = htonl(INADDR_BROADCAST);
+  out.push_back(limited);
+
+  ifaddrs* list = nullptr;
+  if (getifaddrs(&list) != 0) return out;
+  for (ifaddrs* it = list; it != nullptr; it = it->ifa_next) {
+    if (it->ifa_addr == nullptr || it->ifa_netmask == nullptr) continue;
+    if (it->ifa_addr->sa_family != AF_INET) continue;
+    if ((it->ifa_flags & (IFF_UP | IFF_BROADCAST)) != (IFF_UP | IFF_BROADCAST)) continue;
+    if (it->ifa_flags & IFF_LOOPBACK) continue;
+    const auto* address = reinterpret_cast<const sockaddr_in*>(it->ifa_addr);
+    const auto* mask = reinterpret_cast<const sockaddr_in*>(it->ifa_netmask);
+    const std::uint32_t directed = address->sin_addr.s_addr | ~mask->sin_addr.s_addr;
+    bool known = false;
+    for (const auto& target : out) known = known || target.sin_addr.s_addr == directed;
+    if (known) continue;
+    sockaddr_in target{};
+    target.sin_family = AF_INET;
+    target.sin_port = htons(port);
+    target.sin_addr.s_addr = directed;
+    out.push_back(target);
+  }
+  freeifaddrs(list);
+  return out;
+}
+
 void run(Task& task) {
   name_thread("lan-query");
   Snapshot& out = task.result;
@@ -48,14 +86,25 @@ void run(Task& task) {
     return;
   }
   const int on = 1;
-  sockaddr_in to{};
-  to.sin_family = AF_INET;
-  to.sin_port = htons(task.port);
-  to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
-  if (setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof on) != 0 ||
-      sendto(fd, task.message.data(), task.message.size(), 0, reinterpret_cast<const sockaddr*>(&to), sizeof to) < 0) {
+  if (setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, sizeof on) != 0) {
     out.state = "failed";
-    out.error = std::string("sendto: ") + std::strerror(errno);
+    out.error = std::string("setsockopt: ") + std::strerror(errno);
+    close(fd);
+    return;
+  }
+  int sent = 0;
+  int send_error = 0;
+  for (const sockaddr_in& to : broadcast_targets(static_cast<std::uint16_t>(task.port))) {
+    if (sendto(fd, task.message.data(), task.message.size(), 0,
+               reinterpret_cast<const sockaddr*>(&to), sizeof to) >= 0) {
+      ++sent;
+    } else {
+      send_error = errno;
+    }
+  }
+  if (sent == 0) {
+    out.state = "failed";
+    out.error = std::string("sendto: ") + std::strerror(send_error ? send_error : EINVAL);
     close(fd);
     return;
   }
@@ -74,7 +123,14 @@ void run(Task& task) {
     if (received < 0 || from.sin_family != AF_INET) continue;
     char address[INET_ADDRSTRLEN] = {};
     inet_ntop(AF_INET, &from.sin_addr, address, sizeof address);
-    out.replies.push_back({address, ntohs(from.sin_port), std::string(buffer, static_cast<std::size_t>(received))});
+    // 同一台服务对两次发送各回一条，按来源去重，别把 max_replies 占满。
+    const std::uint16_t from_port = ntohs(from.sin_port);
+    bool duplicate = false;
+    for (const auto& known : out.replies) {
+      duplicate = duplicate || (known.address == address && known.port == from_port);
+    }
+    if (duplicate) continue;
+    out.replies.push_back({address, from_port, std::string(buffer, static_cast<std::size_t>(received))});
   }
   close(fd);
   out.state = task.cancelled ? "cancelled" : "completed";

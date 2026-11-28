@@ -26,8 +26,8 @@ struct Snapshot {
   std::vector<Reply> replies;
 };
 
-// Sends `message` to 255.255.255.255:`port` and gathers replies for `timeout_ms` or until
-// `max_replies`. 0 with `error` set when it cannot start.
+// Sends `message` to 255.255.255.255:`port` and to each interface's directed broadcast, then gathers
+// replies for `timeout_ms` or until `max_replies`. 0 with `error` set when it cannot start.
 std::uint32_t broadcast(std::uint16_t port, std::string message, int timeout_ms, unsigned max_replies,
                         std::string& error);
 void cancel(std::uint32_t id);
