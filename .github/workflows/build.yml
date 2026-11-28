@@ -54,16 +54,27 @@ jobs:
 
       - name: Fetch the mirrored OpenGL SDK
         # 上游 blackbearreloaded/ps5-homebrew-ui 与 ps5-opengl 已从 GitHub 删除，
-        # SDK 压缩包改放在本仓库的 deps-1 release 里。
-        # 不要挪回 stevenjx/ps5-homebrew-ui：那是私有仓库，
-        # 本仓库（公开）的 GITHUB_TOKEN 跨仓库读不到，会报 release not found。
+        # SDK 压缩包现在有两个来源，任意一个能下到就能构建：
+        #   1. 本仓库的 deps-1 release —— 和构建同仓库，不受别的仓库可见性影响，优先
+        #   2. stevenjx/ps5-homebrew-ui 的 deps-1 release —— 框架源码的镜像仓库
+        # 两个都试是因为发布资产会被误删：2026-11-28 就有两个 release 草稿凭空消失了。
+        # 注意 2 号仓库必须保持 public，私有的话本仓库的 GITHUB_TOKEN 跨仓库读不到。
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download deps-1 -R "$GITHUB_REPOSITORY" \
-            -p 'ps5-opengl-sdk-1.0.0.tar.gz' -D ps5-react/.deps --clobber
-          echo "f93643c04c843d56143b00951df1f8042ea7706ae9f19e4e9abf158e1ead77c5  ps5-react/.deps/ps5-opengl-sdk-1.0.0.tar.gz" | sha256sum -c -
-          ls -lh ps5-react/.deps/ps5-opengl-sdk-1.0.0.tar.gz
+          set -euo pipefail
+          dest=ps5-react/.deps/ps5-opengl-sdk-1.0.0.tar.gz
+          for repo in "$GITHUB_REPOSITORY" stevenjx/ps5-homebrew-ui; do
+            if gh release download deps-1 -R "$repo" \
+                 -p 'ps5-opengl-sdk-1.0.0.tar.gz' -D ps5-react/.deps --clobber; then
+              echo "已从 $repo 取到 SDK"
+              break
+            fi
+            echo "::warning::$repo 的 deps-1 取不到，换下一个来源"
+          done
+          test -s "$dest" || { echo "两个来源都取不到 ps5-opengl-sdk-1.0.0.tar.gz" >&2; exit 1; }
+          echo "f93643c04c843d56143b00951df1f8042ea7706ae9f19e4e9abf158e1ead77c5  $dest" | sha256sum -c -
+          ls -lh "$dest"
 
       - name: Build the app
         working-directory: ps5-react
