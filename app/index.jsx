@@ -14,10 +14,12 @@ import { InstalledScreen } from './installed/InstalledScreen.jsx';
 import { LocaleProvider, useLocale } from './i18n/index.js';
 import { LibraryProvider, useLibrary } from './nas/library.js';
 import { startCommandPolling } from './nas/commands.js';
+import { installQueue } from './nas/queue.js';
 import { ServerScreen } from './nas/ServerScreen.jsx';
 import { SearchScreen } from './search/index.jsx';
 import { getGame, warmCovers } from './state/catalog.js';
 import { refreshHomeArt } from './state/home-art.js';
+import { sweepLeftovers } from './state/installed.js';
 import { NavProvider, useIsImmersive, useNavActions, useNavState } from './state/nav.jsx';
 import { StoreFreeze, StoreProvider } from './state/store.jsx';
 import { Header } from './ui/Header.jsx';
@@ -47,6 +49,10 @@ import { VERSION } from './version.js';
     const { status, server } = useLibrary();
     // 网页端点的「安装到 PS5」只能靠这里主动去取：主机没有可被连接的端口。
     (0, useEffect)(() => startCommandPolling(server), [server]);
+    // 上次没装完的接着装：队列已经落过盘，重启后不该让玩家重新挑一遍。
+    (0, useEffect)(() => installQueue.resume(), []);
+    // 卸载被打断留下的补丁 / DLC 目录顺手清掉，它们不占界面但占空间。
+    (0, useEffect)(() => void sweepLeftovers(), []);
     (0, useEffect)(() => {
       if (status !== "ready" && status !== "empty") return void 0;
       const id = setTimeout(() => {

@@ -16,6 +16,7 @@ var FOLDER = "nasdrive-install";
 var HISTORY = "installs.json";
 var KEEP = 40;
 var LIVE = ["preparing", "downloading", "installing"];
+var FINISHED = ["done", "error", "cancelled"];
 
 function safeSegment(text) {
   return String(text || "")
@@ -67,23 +68,43 @@ function failure(code, message) {
   return error;
 }
 
-function historyOf(jobs) {
-  return jobs
-    .filter((job) => ["done", "error", "cancelled"].includes(job.phase))
-    .slice(0, KEEP)
-    .map((job) => ({
-      id: job.id,
-      gameId: job.gameId,
+/** 一条记录的落盘形状。没跑完的必须带上服务器地址与标题，否则重启后没法重新排队。 */
+function recordOf(job) {
+  const record = {
+    id: job.id,
+    gameId: job.gameId,
+    title: job.title,
+    titleId: job.titleId,
+    cover: job.cover,
+    sizeBytes: job.sizeBytes,
+    phase: job.phase,
+    error: job.error || "",
+    errorCode: job.errorCode || "",
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt,
+  };
+  if (job.game?.nas?.server) {
+    record.game = {
+      id: job.gameId,
       title: job.title,
-      titleId: job.titleId,
-      cover: job.cover,
       sizeBytes: job.sizeBytes,
-      phase: job.phase,
-      error: job.error || "",
-      errorCode: job.errorCode || "",
-      startedAt: job.startedAt,
-      finishedAt: job.finishedAt,
-    }));
+      art: { cover: job.cover },
+      nas: { server: job.game.nas.server, titleId: job.titleId },
+    };
+  }
+  return record;
+}
+
+/** 未完成的一律存下来；已完成的最多留 KEEP 条，免得文件无限长。 */
+function recordsOf(jobs) {
+  let kept = 0;
+  return jobs
+    .filter((job) => {
+      if (!FINISHED.includes(job.phase)) return true;
+      kept += 1;
+      return kept <= KEEP;
+    })
+    .map(recordOf);
 }
 
 /**
@@ -110,17 +131,33 @@ export function createInstallQueue() {
   let cancelled = false;
   let currentFile = "";
 
-  // 上次运行留下的记录：只保留已结束的；中断的标记出来，避免界面显示一个永远 0% 的任务。
+  // 上次运行留下的记录：已完成的照旧展示；排队中和「进程被杀时正在跑」的重新排队，
+  // 重启后接着装——这正是落盘的意义，否则排好的几款一重启就白排了。
   try {
     const saved = loadList(HISTORY, "installs");
     if (Array.isArray(saved)) {
       jobs = saved
         .filter((item) => item && item.id && item.titleId)
-        .map((item) => ({
-          ...item,
-          phase: item.phase === "done" ? "done" : "cancelled",
-          error: item.phase === "done" ? "" : item.error || "",
-        }));
+        .map((item) => {
+          if (item.phase === "done") return { ...item, error: "" };
+          if (item.phase === "queued" || LIVE.includes(item.phase)) {
+            // 进度字段清零：上次的百分比属于上一次运行，留着会显示一个停住的进度条。
+            return {
+              ...item,
+              phase: "queued",
+              step: 0,
+              received: 0,
+              bytes: 0,
+              fraction: 0,
+              speed: 0,
+              eta: 0,
+              error: "",
+              errorCode: "",
+              finishedAt: 0,
+            };
+          }
+          return { ...item, phase: "cancelled", error: item.error || "" };
+        });
     }
   } catch {
     jobs = [];
@@ -141,7 +178,7 @@ export function createInstallQueue() {
 
   const persist = () => {
     try {
-      saveList(HISTORY, "installs", historyOf(jobs));
+      saveList(HISTORY, "installs", recordsOf(jobs));
     } catch (error) {
       console.log(`[nas] install history not saved: ${error.message}`);
     }
@@ -329,6 +366,10 @@ export function createInstallQueue() {
     active() {
       return jobs.find((job) => LIVE.includes(job.phase)) ?? null;
     },
+    /** 还没跑完的标题。安装过程中本体目录可能还没建出来，清扫残留时要绕开这些。 */
+    pendingTitleIds() {
+      return jobs.filter((job) => !FINISHED.includes(job.phase)).map((job) => job.titleId);
+    },
     start(game) {
       if (!game?.nas?.server || !game?.nas?.titleId) {
         return Promise.reject(failure("not-nas", "not a ps5-manager game"));
@@ -365,8 +406,16 @@ export function createInstallQueue() {
       };
       jobs = [job, ...jobs];
       emit();
+      // 立刻落盘：排上队就崩溃的话，重启后这一款还在队列里。
+      persist();
       void pump();
       return Promise.resolve(job.id);
+    },
+    /** 把上次没装完的接着装。由应用启动时调用一次。 */
+    resume() {
+      if (Platform.OS !== "ps5") return;
+      if (!jobs.some((job) => job.phase === "queued")) return;
+      void pump();
     },
     cancel(id) {
       const job = jobs.find((item) => item.id === id);
