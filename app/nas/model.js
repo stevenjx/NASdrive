@@ -7,13 +7,43 @@
 
 import { absoluteURL } from "./api.js";
 
+// Bangumi 的「游戏类型」是自由文本，主流写法是缩写（AAVG / ARPG / ADV ...），
+// 卡片上直接显示没人看得懂。这里换成完整名称；表里没有的自由描述（如「3D动作平台」）
+// 原样保留，不丢信息。
+var ABBREVIATIONS = {
+  AAVG: "Action Adventure",
+  ACT: "Action",
+  ARPG: "Action RPG",
+  RPG: "Role-Playing Game",
+  ADV: "Adventure",
+  TPS: "Third-Person Shooter",
+  FPS: "First-Person Shooter",
+  STG: "Shooter",
+  SLG: "Strategy",
+  SIM: "Simulation",
+  RAC: "Racing",
+  SPG: "Sports",
+  FTG: "Fighting",
+  PUZ: "Puzzle",
+  MUG: "Music/Rhythm",
+  TAB: "Board Game",
+};
+
 var SYNONYMS = {
-  "Role Playing Game (RPG)": "RPG",
-  "Role Playing Games": "RPG",
-  "Role-playing": "RPG",
+  "Role Playing Game (RPG)": "Role-Playing Game",
+  "Role Playing Games": "Role-Playing Game",
+  "Role-playing": "Role-Playing Game",
   Simulator: "Simulation",
   "Driving/Racing": "Racing",
 };
+
+/** "ACT (狩猎动作游戏)" 与 "ACT 3D动作平台" 都只取开头的缩写部分。 */
+function fullName(raw) {
+  const text = String(raw).trim();
+  if (!text) return "";
+  const head = text.split(/[\s(（]/)[0].toUpperCase();
+  return ABBREVIATIONS[head] ?? SYNONYMS[text] ?? text;
+}
 
 function platformOf(entry) {
   const value = String(entry.platform || "PS5").toUpperCase();
@@ -26,7 +56,7 @@ function normalizeGenres(genres) {
   const out = [];
   for (const raw of list) {
     for (const part of String(raw).split(" / ")) {
-      const name = SYNONYMS[part.trim()] ?? part.trim();
+      const name = fullName(part);
       if (name && !out.includes(name)) out.push(name);
     }
   }
