@@ -20,6 +20,15 @@ std::uint32_t install(std::string, std::string, std::string&) {
   pending.push_back(snapshot);
   return snapshot.id;
 }
+std::uint32_t uninstall(std::string, std::string&) {
+  std::lock_guard lock(guard);
+  Snapshot snapshot;
+  snapshot.id = next_id++;
+  snapshot.state = "failed";
+  snapshot.error = "Removing an installed title requires a PS5.";
+  pending.push_back(snapshot);
+  return snapshot.id;
+}
 void cancel(std::uint32_t) {}
 std::vector<Snapshot> poll() {
   std::lock_guard lock(guard);

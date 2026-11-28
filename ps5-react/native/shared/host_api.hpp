@@ -80,6 +80,8 @@
 //                                  since the last poll; state 'completed' | 'failed' | 'cancelled'
 //   packages.install(path, name)   task ID; installs a .pkg under /data, /mnt/usb or /mnt/ext through the
 //                                  console's install service (PS5 only, needs the payload loader on 9021)
+//   packages.uninstall(titleId)    task ID; removes an installed title through the same service, which
+//                                  also drops it from the console's own database
 //   packages.cancel(id)            stops reporting; an install the console accepted carries on
 //   packages.poll()                state/error/contentId/status/written/total; consumes terminal results
 //   network.version()              transport version string

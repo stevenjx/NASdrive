@@ -37,6 +37,28 @@ JSValue install(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
   if (!id) return JS_ThrowPlainError(ctx, "packages.install: %s", error.c_str());
   return JS_NewUint32(ctx, id);
 }
+// A title ID is nine characters of the console's own alphabet; the removal payload takes nothing else.
+bool title_id(JSContext* ctx, JSValueConst value, std::string& out) {
+  if (!JS_IsString(value)) return false;
+  std::size_t length = 0;
+  const char* input = JS_ToCStringLen(ctx, &length, value);
+  if (!input) return false;
+  bool ok = length == 9;
+  for (std::size_t i = 0; ok && i < length; ++i)
+    ok = (input[i] >= 'A' && input[i] <= 'Z') || (input[i] >= '0' && input[i] <= '9');
+  if (ok) out.assign(input, length);
+  JS_FreeCString(ctx, input);
+  return ok;
+}
+JSValue uninstall(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
+  std::string id;
+  if (argc < 1 || !title_id(ctx, argv[0], id))
+    return JS_ThrowTypeError(ctx, "packages.uninstall: expected a title ID such as PPSA01342");
+  std::string error;
+  const auto task = packages::uninstall(std::move(id), error);
+  if (!task) return JS_ThrowPlainError(ctx, "packages.uninstall: %s", error.c_str());
+  return JS_NewUint32(ctx, task);
+}
 JSValue cancel(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
   std::uint32_t id = 0;
   if (!argc || JS_ToUint32(ctx, &id, argv[0])) return JS_ThrowTypeError(ctx, "packages.cancel: expected task id");
@@ -64,6 +86,7 @@ JSValue poll(JSContext* ctx, JSValueConst, int, JSValueConst*) {
 JSValue ps5_react_package_api(JSContext* ctx) {
   JSValue api = JS_NewObject(ctx);
   JS_SetPropertyStr(ctx, api, "install", JS_NewCFunction(ctx, install, "install", 2));
+  JS_SetPropertyStr(ctx, api, "uninstall", JS_NewCFunction(ctx, uninstall, "uninstall", 1));
   JS_SetPropertyStr(ctx, api, "cancel", JS_NewCFunction(ctx, cancel, "cancel", 1));
   JS_SetPropertyStr(ctx, api, "poll", JS_NewCFunction(ctx, poll, "poll", 0));
   return api;

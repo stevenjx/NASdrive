@@ -78,7 +78,7 @@ import { FocusScope, Text, View } from '@ps5-react/core';
               nextFocusDown: down
             }
           ) }),
-          /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
+          /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 4 }, children: [
             /* @__PURE__ */ (0, jsx)(ButtonGlyph, { button: rtl ? "r1" : "l1" }),
             /* @__PURE__ */ (0, jsx)(
               NavItem,
@@ -141,7 +141,7 @@ import { FocusScope, Text, View } from '@ps5-react/core';
           /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Inter-Regular", fontSize: 21, color: "#8a8a94" }, children: `v${VERSION}` })
         ] }),
         /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 24 }, children: [
-          /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
+          /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 4 }, children: [
             /* @__PURE__ */ (0, jsx)(
               NavItem,
               {
@@ -165,7 +165,7 @@ import { FocusScope, Text, View } from '@ps5-react/core';
               }
             )
           ] }),
-          /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 6 }, children: [
+          /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 4 }, children: [
             /* @__PURE__ */ (0, jsx)(
               NavItem,
               {
@@ -189,6 +189,17 @@ import { FocusScope, Text, View } from '@ps5-react/core';
                 onLayout: track("downloads"),
                 nextFocusDown: down,
                 children: BADGE
+              }
+            ),
+            /* @__PURE__ */ (0, jsx)(
+              NavItem,
+              {
+                focusKey: keyOf("installed"),
+                icon: "circleCheck",
+                current: shown === "installed",
+                onPress: on.installed,
+                onLayout: track("installed"),
+                nextFocusDown: down
               }
             ),
             /* @__PURE__ */ (0, jsx)(

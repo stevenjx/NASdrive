@@ -242,6 +242,11 @@ def main():
     run([sdk / "bin/prospero-clang", "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-o", installer,
          ROOT / "native/ps5/payloads/pkg_installer.c", "-lkernel_sys", "-lSceUserService"],
         env=env, log=BUILD / "pkg-installer.log")
+    # Removing a title needs the same service, so it goes the same way.
+    uninstaller = BUILD / "pkg-uninstaller.elf"
+    run([sdk / "bin/prospero-clang", "-std=gnu11", "-O2", "-Wall", "-Wextra", "-Werror", "-o", uninstaller,
+         ROOT / "native/ps5/payloads/pkg_uninstaller.c", "-lkernel_sys", "-lSceUserService"],
+        env=env, log=BUILD / "pkg-uninstaller.log")
     # RAR sets extract in a payload of their own: UnRAR's license keeps its code out of this GPL app.
     rar_extract = build_rar_worker(BUILD / "rar-extract.elf", [sdk / "bin/prospero-clang++"],
                                    ["-I", archive_ports / "include"], [archive_ports / "lib/libcrypto.a", builtins], env)
@@ -265,6 +270,7 @@ def main():
     run([host_tool, "self", "--sign", "--in", elf, "--out", app / "eboot.bin", "--magic", "0x1D3D154F"])
     shutil.copy2(runtime, app / "sce_module/libc.prx")
     shutil.copy2(installer, app / "pkg-installer.elf")
+    shutil.copy2(uninstaller, app / "pkg-uninstaller.elf")
     run([sdk / "bin/prospero-strip", "-o", app / "rar-extract.elf", rar_extract], env=env)
     shutil.copy2(relauncher, app / "relauncher.elf")
     shutil.copy2(capture, app / "browser-capture.elf")

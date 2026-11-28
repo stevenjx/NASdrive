@@ -12,11 +12,14 @@
 #include <thread>
 
 // An app may not call the console's app-install service, and a loader payload may. Each install sends
-// pkg-installer.elf (native/ps5/payloads/pkg_installer.c) to the payload loader, which relays its lines.
+// pkg-installer.elf (native/ps5/payloads/pkg_installer.c) to the payload loader, which relays its
+// lines; each removal sends pkg-uninstaller.elf (native/ps5/payloads/pkg_uninstaller.c) the same way.
 namespace packages {
 namespace {
 struct Job {
-  std::string path, name;
+  // An install names the package and the title the home screen shows; a removal names the title ID.
+  std::string path, name, title_id, label;
+  bool removal = false;
   Snapshot snapshot;
   std::atomic<bool> cancelled{false};
   std::atomic<int> socket{-1};
@@ -37,6 +40,8 @@ void finish(Job& job, const char* state, const std::string& error = {}) {
 
 // The payload reports once a second; half a minute of silence means it is gone.
 int submit(Job& job, std::string& error) {
+  if (job.removal)
+    return payload_loader::send("pkg-uninstaller.elf", "PKU1\n" + job.title_id + "\n", 30'000'000, "Packages.uninstall", error);
   return payload_loader::send("pkg-installer.elf", "PKI1\n" + job.path + "\n" + job.name + "\n", 30'000'000, "Packages.install", error);
 }
 
@@ -50,10 +55,11 @@ bool handle(Job& job, const std::string& line) {
     char status[32] = {};
     unsigned long long written = 0, total = 0;
     if (std::sscanf(line.c_str() + 2, "%llu %llu %31s", &written, &total, status) >= 2) { s.written = written; s.total = total; s.status = status; }
-  } else if (line == "ok") { s.state = "completed"; s.written = s.total; s.status = "playable"; return true; }
+  } else if (line.starts_with("r ")) { s.state = "removing"; s.status = "removing"; }
+  else if (line == "ok") { s.state = "completed"; s.written = s.total; s.status = job.removal ? "removed" : "playable"; return true; }
   else if (line.starts_with("fail ")) {
     s.state = job.cancelled ? "cancelled" : "failed";
-    s.error = "Packages.install " + job.path + ": " + (line.size() > 14 ? line.substr(14) : std::string("refused")) +
+    s.error = job.label + ": " + (line.size() > 14 ? line.substr(14) : std::string("refused")) +
               " (0x" + line.substr(5, 8) + ")";
     return true;
   }
@@ -78,7 +84,7 @@ void run(std::shared_ptr<Job> job) {
     }
   }
   if (job->socket.exchange(-1) >= 0) payload_loader::close(socket);
-  if (!ended) finish(*job, "failed", "Packages.install " + job->path + ": the installer stopped answering; check the console's Downloads");
+  if (!ended) finish(*job, "failed", job->label + ": the console stopped answering; check its own Downloads");
 }
 }
 
@@ -88,11 +94,29 @@ std::uint32_t install(std::string path, std::string name, std::string& error) {
   auto job = std::make_shared<Job>();
   job->path = std::move(path);
   job->name = std::move(name);
+  job->label = "Packages.install " + job->path;
   job->snapshot.id = next_id++;
   active = job;
   if (!job->worker.start([job] { run(job); }, 1024 * 1024)) {
     active.reset();
     error = "Cannot start the installer thread.";
+    return 0;
+  }
+  return job->snapshot.id;
+}
+
+std::uint32_t uninstall(std::string title_id, std::string& error) {
+  std::lock_guard lock(guard);
+  if (active) { error = "A package is already installing; poll its completion first."; return 0; }
+  auto job = std::make_shared<Job>();
+  job->removal = true;
+  job->title_id = std::move(title_id);
+  job->label = "Packages.uninstall " + job->title_id;
+  job->snapshot.id = next_id++;
+  active = job;
+  if (!job->worker.start([job] { run(job); }, 1024 * 1024)) {
+    active.reset();
+    error = "Cannot start the removal thread.";
     return 0;
   }
   return job->snapshot.id;

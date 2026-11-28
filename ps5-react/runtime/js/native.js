@@ -518,14 +518,22 @@ export const Archives = Object.freeze({
 });
 
 /**
- * PKG installation through the console's install service (PS5 only; it needs a payload loader on port
- * 9021). The task's snapshot carries `written`/`total` bytes, the console's install `status` and the
- * package's `contentId`; it completes once the title is playable. Cancelling stops reporting only.
+ * PKG installation and removal through the console's install service (PS5 only; it needs a payload
+ * loader on port 9021). An install's snapshot carries `written`/`total` bytes, the console's install
+ * `status` and the package's `contentId`; it completes once the title is playable. A removal's
+ * `status` is `removing` until the console has deleted the title, then `removed`. Cancelling stops
+ * reporting only.
  */
 export const Packages = Object.freeze({
   install({path, name = ''}) {
     const id = host().packages.install(path, name);
     return networkTask(id, 'Packages.install', path, 'packages');
+  },
+  /** Removes an installed title: the console deletes its files and drops it from its own database,
+   *  as the home screen's own Delete does. Save data is kept. @param {string} titleId */
+  uninstall(titleId) {
+    const id = host().packages.uninstall(String(titleId));
+    return networkTask(id, 'Packages.uninstall', String(titleId), 'packages');
   },
 });
 

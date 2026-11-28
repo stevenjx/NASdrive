@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { prefetchWhenSettled } from '../game/art.js';
 import { focusEnd, focusStart, latin, useLocale } from '../i18n/index.js';
 import { genreLabel } from '../state/catalog.js';
+import { useInstalledIds } from '../state/installed.js';
 import { formatSize } from '../state/size.js';
 import { useStoreActions, useWishlist } from '../state/store.jsx';
 import { CardFocus } from './CardFocus.jsx';
@@ -52,6 +53,13 @@ import { Text, View, motion, transitions, useIsFocused } from '@ps5-react/core';
       added.current
     ) });
   }
+  // 封面右下角的勾：这款游戏已经装在这台主机上了。
+  function InstalledBadge({ id, width }) {
+    const installed = useInstalledIds().has(id);
+    if (!installed) return null;
+    const size = Math.round(Math.min(40, Math.max(26, width * 0.14)));
+    return /* @__PURE__ */ (0, jsx)(View, { style: { position: "absolute", right: 10, bottom: 10, width: size, height: size, alignItems: "center", justifyContent: "center", borderRadius: 14999, backgroundColor: "#22c55e" }, children: /* @__PURE__ */ (0, jsx)(Icon, { name: "check", size: Math.round(size * 0.55), color: "#06230f" }) });
+  }
   var boxes = /* @__PURE__ */ new Map();
   function boxOf(width, detailed) {
     const id = detailed ? -width : width;
@@ -93,6 +101,7 @@ import { Text, View, motion, transitions, useIsFocused } from '@ps5-react/core';
           children: [
             /* @__PURE__ */ (0, jsx)(Cover, { game, style: box.cover }),
             /* @__PURE__ */ (0, jsx)(WishBadge, { id: game.id }),
+            /* @__PURE__ */ (0, jsx)(InstalledBadge, { id: game.id, width }),
             /* @__PURE__ */ (0, jsx)(CardFocus, { focused, width, height: box.height, platforms: game.platforms })
           ]
         }
