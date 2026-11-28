@@ -35,8 +35,9 @@ TABS = [
     ("nav:files", "06-files"),
 ]
 
-# 卡片 key 是 popular:PPSA03016 / card:CUSA12345；popular:all 是「See all」标题，不算。
-CARD_KEY = re.compile(r"^(?:popular|card):[A-Z]{4}\d{5}$")
+# 卡片 key 是 popular:PPSA03016 / recent:PPSA03016 / card:CUSA12345；
+# popular:all 是「See all」标题，不算。
+CARD_KEY = re.compile(r"^(?:card|popular|recent):[A-Z]{4}\d{5}$")
 
 # snapshot 的一行：@e13  "AAVG ..." key=popular:PPSA03016 [32,242 152x299]
 ELEMENT = re.compile(r'key=(\S+)\s+\[(-?\d+),(-?\d+) (\d+)x(\d+)\]')
@@ -78,24 +79,38 @@ def elements():
     return found
 
 
-def tap(key, tries=1):
-    """点一下某个 focusKey。走应用自己的命中测试，比 focus + confirm 稳。"""
+def tap(key, tries=2):
+    """点一下某个 focusKey。走应用自己的命中测试，比 focus + confirm 稳。
+
+    首页滑轨在折叠线以下（y 超过视口高度），直接 click 会返回 "nothing at"。
+    点不中就先 focus 把它滚进视口，再按新坐标点一次。
+    """
     for _ in range(tries):
         point = elements().get(key)
-        if point:
-            result = drive("click", str(point[0]), str(point[1]))
-            return result == "ok"
-        drive("wait", "800")
+        if point is None:
+            drive("wait", "800")
+            continue
+        if drive("click", str(point[0]), str(point[1])) == "ok":
+            return True
+        drive("focus", key, check=False)
+        drive("wait", "600")
+        point = elements().get(key)
+        if point and drive("click", str(point[0]), str(point[1])) == "ok":
+            return True
     return False
 
 
-def first_card(tries=10):
-    """等清单从 NAS 拉回来，返回第一张游戏卡片的 focusKey。"""
+def first_card(tries=20):
+    """等清单从 NAS 拉回来，返回第一张游戏卡片的 focusKey。
+
+    启动后前几秒界面还在 splash / 连接中，snapshot 会返回空列表，
+    所以这里给到 20 秒——之前只等 8 秒会误报「首页没有游戏卡片」。
+    """
     for _ in range(tries):
         for key in elements():
             if CARD_KEY.match(key):
                 return key
-        drive("wait", "800")
+        drive("wait", "1000")
     return None
 
 
@@ -148,13 +163,15 @@ def main():
     drive("wait", "2500")  # 封面走 NAS 缓存，等它们贴上去再截
     shots = [shoot("01-discover", args.out)]
 
-    if card and tap(card):
+    if card is None:
+        print("首页没有游戏卡片：NAS 连不上或清单为空，02-detail 跳过。")
+    elif not tap(card):
+        print(f"点不到卡片 {card}（可能还在视口外），02-detail 跳过。")
+    else:
         drive("wait", "1500")
         shots.append(shoot("02-detail", args.out))
         drive("press", "back")
         drive("wait", "800")
-    else:
-        print("首页没有游戏卡片：NAS 连不上或清单为空，02-detail 跳过。")
 
     for key, name in TABS:
         if not tap(key):
