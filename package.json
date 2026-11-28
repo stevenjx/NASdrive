@@ -15,6 +15,8 @@
     "preview    Opens the app in the desktop preview window on this PC. No PS5 toolchain needed.",
     "dev        Same window, but only the JS is repacked on save (about 2s, focus kept).",
     "dev:full   The upstream watcher: full cmake rebuild on every save (about 18s), state resets.",
+    "check      Bundle check plus the framework's unit tests, about a second.",
+    "smoke      Start the preview, walk five screens, screenshot each, report log errors.",
     "test       The framework's checks; run after changing rendering or input in ps5-react/.",
     "",
     "CC=clang CXX=clang++: the preview is compiled with clang on every platform, since GCC",
@@ -27,6 +29,8 @@
     "preview": "cd ps5-react && CC=clang CXX=clang++ python3 tools/cli.py preview --app-dir ../app",
     "dev": "python3 scripts/dev.py",
     "dev:full": "cd ps5-react && CC=clang CXX=clang++ python3 tools/cli.py preview --app-dir ../app --watch",
+    "check": "python3 scripts/check.py",
+    "smoke": "python3 scripts/preview-smoke.py",
     "test": "cd ps5-react && CC=clang CXX=clang++ npm test"
   }
 }

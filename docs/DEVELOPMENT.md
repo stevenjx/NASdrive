@@ -85,8 +85,8 @@ grep '\[nas\]' app.log
 改完 `app/` 先跑一遍，不用每次上机：
 
 ```bash
-python3 scripts/preview-smoke.py --host 10.10.10.252   # 首次：顺手记住 NAS 地址
-python3 scripts/preview-smoke.py                       # 之后直接跑
+npm run smoke -- --host 10.10.10.252   # 首次：顺手记住 NAS 地址
+npm run smoke                          # 之后直接跑
 ```
 
 它启动预览、依次点进首页 / 详情 / 安装 / 服务器 / 文件页各截一张 1920×1080 图到
@@ -96,16 +96,26 @@ python3 scripts/preview-smoke.py                       # 之后直接跑
 窗口里的键位就是手柄：方向键 = 十字键，<kbd>Enter</kbd> = ✕，<kbd>Backspace</kbd> = ○，
 <kbd>Q</kbd>/<kbd>E</kbd> = L1/R1，<kbd>Esc</kbd> 退出。
 
-## 提交前
+## 加完功能怎么测
+
+按改动类型选，从便宜到贵：
+
+| 改了什么 | 跑什么 | 耗时 |
+|---|---|---|
+| 任意 JS / JSX / 样式 | `npm run check` | 约 1 秒 |
+| 界面、布局、交互 | `npm run dev` 手看，或 `npm run smoke` 自动截图 | 2 秒 / 40 秒 |
+| `app/nas/` 里的接口调用 | `npm run smoke`，再对着 NAS 看日志 | 40 秒 |
+| `ps5-react/` 的渲染或输入 | `npm run check`（框架单测会一起跑） | 1 秒 |
+| 元数据、协议 | 再加一步 NAS 端 `cd ../ps5-manager && go test ./...` | 几秒 |
 
 ```bash
-# 1) 应用能打包（最快的语法 / 依赖检查）
-./ps5-react/.deps/embeddedReact/bridges/quickjs/js/node_modules/.bin/esbuild \
-  app/index.jsx --bundle --format=esm \
-  --external:react --external:react/jsx-runtime --external:@ps5-react/core \
-  --loader:.ttf=file --loader:.png=file --loader:.wav=file --loader:.json=json \
-  --outdir=/tmp/nasdrive-check
-
-# 2) 协议相关改动，配套跑一遍 NAS 端
-cd ../ps5-manager && go test ./...
+npm run check          # esbuild 打包 + 框架单测，只回答「有没有坏」
+npm run check -- --smoke   # 顺带跑一遍截图冒烟
 ```
+
+`npm run check` 抓的是：JSX 语法错、import 解析不到、把 `ps5-react/` 改崩。
+它不判断「功能对不对」——那要看截图或上机。真正安装那一步桌面端跑不了
+（`Packages.install` 固定失败），最后仍要真机。
+
+`npm run test` 是上游框架的完整测试，对非 starter 应用会在跑完 JS 单测后报
+`The scripted UI test belongs to starter` 退出，所以日常用 `check`。
