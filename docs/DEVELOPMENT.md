@@ -60,6 +60,22 @@ python3 scripts/build-pages-index.py
 grep '\[nas\]' app.log
 ```
 
+## 本机冒烟
+
+改完 `app/` 先跑一遍，不用每次上机：
+
+```bash
+python3 scripts/preview-smoke.py --host 10.10.10.252   # 首次：顺手记住 NAS 地址
+python3 scripts/preview-smoke.py                       # 之后直接跑
+```
+
+它启动预览、依次点进首页 / 详情 / 安装 / 服务器 / 文件页各截一张 1920×1080 图到
+`ps5-react/.build/preview-shots/`，再把日志里的 error / exception / failed 挑出来。
+`--keep` 截完不关窗口，可以接着用键盘手动点。
+
+窗口里的键位就是手柄：方向键 = 十字键，<kbd>Enter</kbd> = ✕，<kbd>Backspace</kbd> = ○，
+<kbd>Q</kbd>/<kbd>E</kbd> = L1/R1，<kbd>Esc</kbd> 退出。
+
 ## 提交前
 
 ```bash
