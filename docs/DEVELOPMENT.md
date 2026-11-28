@@ -7,8 +7,15 @@
 ```bash
 npm run setup     # 首次：编译工具链 + Python 依赖（Linux 会要 sudo）
 npm run preview   # 桌面预览窗口，不需要 PS5 工具链
-npm run dev       # 同上，改 app/ 下的文件自动重建
+npm run dev       # 开发用：改 app/ 下的文件，保存后约 2 秒窗口就刷新
+npm run dev:full  # 兜底：每次保存都完整重建（约 18 秒），改 native/ 时要它
 ```
+
+`npm run dev` 只重新打包 JS，不重跑 cmake——预览进程是 `ps5-react-preview <bundle.js>`，
+bundle 是运行时读的，所以改 `app/` 下的代码不需要重编二进制。它还会把焦点放回改动前的
+那个元素，省得每次重新点。改了 `ps5-react/native` 或 `runtime` 才需要完整构建（脚本会自己判断）。
+
+保存的代码有语法错误时，它会打印 esbuild 的报错但不会退出，改好再保存就恢复。
 
 自检：
 

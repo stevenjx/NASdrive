@@ -13,7 +13,8 @@
     "           while filling it. See packaging/build.sh.",
     "build:app  The PS5 build only, into ps5-react/dist/PPSA99058. No sudo.",
     "preview    Opens the app in the desktop preview window on this PC. No PS5 toolchain needed.",
-    "dev        Same window, rebuilt and restarted on every save under app/. State resets.",
+    "dev        Same window, but only the JS is repacked on save (about 2s, focus kept).",
+    "dev:full   The upstream watcher: full cmake rebuild on every save (about 18s), state resets.",
     "test       The framework's checks; run after changing rendering or input in ps5-react/.",
     "",
     "CC=clang CXX=clang++: the preview is compiled with clang on every platform, since GCC",
@@ -24,7 +25,8 @@
     "build": "bash packaging/build.sh",
     "build:app": "bash packaging/build.sh --no-package",
     "preview": "cd ps5-react && CC=clang CXX=clang++ python3 tools/cli.py preview --app-dir ../app",
-    "dev": "cd ps5-react && CC=clang CXX=clang++ python3 tools/cli.py preview --app-dir ../app --watch",
+    "dev": "python3 scripts/dev.py",
+    "dev:full": "cd ps5-react && CC=clang CXX=clang++ python3 tools/cli.py preview --app-dir ../app --watch",
     "test": "cd ps5-react && CC=clang CXX=clang++ npm test"
   }
 }
