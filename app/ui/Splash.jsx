@@ -1,29 +1,40 @@
 // ../pub-game-store/native/ui/Splash.jsx
-// reconstructed from the esbuild bundle in eboot.bin
+// MODIFIED: the intro builds the bay stack instead of swinging the upstream needle.
 
-import { jsx, jsxs } from 'react/jsx-runtime';
-import { useState } from 'react';
-import { Path, Svg, motion } from '@ps5-react/core';
-import { colors } from './colors.js';
+import { jsx } from 'react/jsx-runtime';
+import { useEffect, useState } from 'react';
+import { motion } from '@ps5-react/core';
+import { Mark } from './Logo.jsx';
 import { px } from './scale.js';
 
   var SIZE3 = 200 / 1.5;
-  var UNIT = SIZE3 / 32;
-  var HUB = { x: 15.45, y: 16.55 };
-  var needleBox = { position: "absolute", left: px((HUB.x - 16) * UNIT), top: px((HUB.y - 16) * UNIT) };
-  var STEPS = [
-    // Swings back like a revved engine settling...
-    { rotate: -120, transition: { type: "tween", duration: 0.4, ease: "easeInOut", delay: 0.15 } },
-    // ...then kicks through the limit and settles in the gap.
-    { rotate: 0, transition: { type: "spring", stiffness: 260, damping: 11 } }
-  ];
-  // `onDone` reports the end of the intro so the store can mount behind it: nothing of the
-  // store is rendered or loaded while the needle swings.
+  // Bays land one after another, then the lamps come on and the whole thing
+  // holds for a beat before fading. Under a second end to end: a boot screen
+  // that overstays is worse than one nobody notices.
+  var STEP_MS = 150;
+  var HOLD_MS = 650;
+
+  // `onDone` reports the end of the intro so the store can mount behind it:
+  // nothing of the store is rendered or loaded while the stack builds.
   function Splash({ onDone }) {
-    const [step, setStep] = (0, useState)(0);
+    const [reveal, setReveal] = (0, useState)(1);
+    const [leaving, setLeaving] = (0, useState)(false);
     const [done, setDone] = (0, useState)(false);
+
+    (0, useEffect)(() => {
+      if (reveal >= 3) return void 0;
+      const id = setTimeout(() => setReveal((n) => n + 1), STEP_MS);
+      return () => clearTimeout(id);
+    }, [reveal]);
+
+    (0, useEffect)(() => {
+      if (reveal < 3) return void 0;
+      const id = setTimeout(() => setLeaving(true), HOLD_MS);
+      return () => clearTimeout(id);
+    }, [reveal]);
+
     if (done) return null;
-    const leaving = step === STEPS.length;
+
     return /* @__PURE__ */ (0, jsx)(
       motion.View,
       {
@@ -36,26 +47,14 @@ import { px } from './scale.js';
           setDone(true);
           if (onDone) onDone();
         },
-        children: /* @__PURE__ */ (0, jsxs)(
+        children: /* @__PURE__ */ (0, jsx)(
           motion.View,
           {
             style: { width: px(SIZE3), height: px(SIZE3) },
             initial: false,
             animate: { scale: leaving ? 0.9 : 1 },
             transition: { duration: 0.45, ease: "easeIn" },
-            children: [
-              /* @__PURE__ */ (0, jsx)(Svg, { width: px(SIZE3), height: px(SIZE3), viewBox: "0 0 32 32", children: /* @__PURE__ */ (0, jsx)(Path, { d: "M26.34 12.24A11 11 0 1 1 19.76 5.66", fill: "none", stroke: colors.fg, strokeWidth: 4.5 }) }),
-              /* @__PURE__ */ (0, jsx)(
-                motion.View,
-                {
-                  style: needleBox,
-                  initial: { rotate: 0 },
-                  animate: STEPS[Math.min(step, STEPS.length - 1)],
-                  onAnimationComplete: () => setStep((s) => Math.min(s + 1, STEPS.length)),
-                  children: /* @__PURE__ */ (0, jsx)(Svg, { width: px(SIZE3), height: px(SIZE3), viewBox: `${HUB.x - 16} ${HUB.y - 16} 32 32`, children: /* @__PURE__ */ (0, jsx)(Path, { d: "M28.4 3.6 17.6 18.1a2.9 2.9 0 1 1-3.7-3.7Z", fill: colors.fg }) })
-                }
-              )
-            ]
+            children: /* @__PURE__ */ (0, jsx)(Mark, { size: SIZE3, lamps: reveal >= 3, reveal })
           }
         )
       }
