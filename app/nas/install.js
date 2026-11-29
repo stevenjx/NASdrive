@@ -279,6 +279,10 @@ export function createInstallQueue() {
     await task.done;
     task = null;
 
+    // 下载刚好跑完时按下的取消：包已经在盘上，但还没交给主机，这时停下来是安全的。
+    // 过了这一行主机就开始读它，再取消只能变成「断开连接」，文件不能删。
+    if (cancelled) throw failure("cancelled", "cancelled");
+
     patch(ctx.id, { phase: "installing", received: 0, bytes: size });
     const install = Packages.install({ path, name: release.title || ctx.title });
     task = install;
@@ -438,6 +442,9 @@ export function createInstallQueue() {
         return;
       }
       if (!LIVE.includes(job.phase)) return;
+      // 主机一旦开始装就停不下来：断开连接只是让我们失去进度，它照样把包装完。
+      // 这时更不能删 pkg——主机正在读这个文件。所以安装阶段不接受取消，让它装完自己收尾。
+      if (job.phase === "installing") return;
       cancelled = true;
       try {
         task?.cancel();

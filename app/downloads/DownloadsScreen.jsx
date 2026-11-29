@@ -70,6 +70,8 @@ import { FileSystem, FocusScope, ScrollView, Text, View } from '@ps5-react/core'
     const t = useT();
     const game = getGame(job.gameId) ?? { title: job.title, art: {} };
     const running = LIVE.includes(job.phase);
+    // 主机开始装之后就停不下来了，这个阶段不给取消按钮，免得按下去没反应。
+    const cancellable = running && job.phase !== "installing";
     const fraction = Math.max(0, Math.min(1, job.fraction || 0));
     const done = job.phase === "done";
     const failed = job.phase === "error" || job.phase === "cancelled";
@@ -104,13 +106,13 @@ import { FileSystem, FocusScope, ScrollView, Text, View } from '@ps5-react/core'
           <View style={{ flexDirection: "row", gap: 12 }}>
             <Button2
               variant="secondary"
-              icon={running ? "x" : done ? "circleCheck" : "restart"}
-              label={running ? t("nas.cancel") : done ? t("nas.installed") : job.game ? t("nas.retryInstall") : t("nas.phase.cancelled")}
+              icon={cancellable ? "x" : running ? "download" : done ? "circleCheck" : "restart"}
+              label={cancellable ? t("nas.cancel") : running ? t("nas.button.installing") : done ? t("nas.installed") : job.game ? t("nas.retryInstall") : t("nas.phase.cancelled")}
               style={{ width: 198 }}
               autoFocus={autoFocus}
               focusKey={`downloads:${job.id}`}
               onFocus={onFocus}
-              onPress={running ? () => installQueue.cancel(job.id) : done || !job.game ? undefined : () => installQueue.retry(job.id)}
+              onPress={cancellable ? () => installQueue.cancel(job.id) : running || done || !job.game ? undefined : () => installQueue.retry(job.id)}
             />
             <Button2
               variant="secondary"
@@ -222,8 +224,10 @@ import { FileSystem, FocusScope, ScrollView, Text, View } from '@ps5-react/core'
       const job = focused.current && jobs.find((item) => item.id === focused.current.id);
       if (!job) return false;
       if (action === "triangle") open(job);
-      else if (action === "square" && LIVE.includes(job.phase)) installQueue.cancel(job.id);
-      else if (action === "square" && !["done"].includes(job.phase)) installQueue.retry(job.id);
+      else if (action === "square" && LIVE.includes(job.phase)) {
+        // 安装阶段停不下来，方块键这时也不做取消，和行内按钮保持一致。
+        if (job.phase !== "installing") installQueue.cancel(job.id);
+      } else if (action === "square" && !["done"].includes(job.phase)) installQueue.retry(job.id);
       else return false;
       return true;
     };
