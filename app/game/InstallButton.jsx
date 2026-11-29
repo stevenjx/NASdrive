@@ -80,7 +80,8 @@ import { Text, View, motion } from '@ps5-react/core';
 
     const begin = () => {
       setFailure("");
-      installQueue.start(game).catch((error) => setFailure(errorText(t2, error?.code || "", error?.message || String(error))));
+      // 把选中的盘一起交给队列：临时包就落在那块盘上，装完再删掉。
+      installQueue.start(game, root).catch((error) => setFailure(errorText(t2, error?.code || "", error?.message || String(error))));
     };
     const latest = useRef(null);
     latest.current = { begin, idle: !job };

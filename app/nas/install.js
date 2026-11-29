@@ -47,17 +47,25 @@ function roots() {
   }
 }
 
-/** 选一个装得下的盘：优先内置 /data，空间不够再看 USB。 */
-function pickRoot(bytes) {
+/**
+ * 选一块装得下的盘。
+ *
+ * preferred 是用户在详情页选的那块盘：选了就只在它上面落包，空间不够直接报错，不换盘。
+ * 选盘本来就是为了把几十 GB 的临时包放到别的盘去，悄悄换回内置等于没选。
+ * 没指定（网页端下发安装命令，那边没有选盘的地方）时才按老规矩：内置 /data 优先。
+ */
+function pickRoot(bytes, preferred) {
   const need = bytes + MARGIN2;
-  const candidates = roots().map((root) => ({ root, free: freeBytes(root) }));
+  const list = roots();
+  const order = preferred && list.includes(preferred) ? [preferred] : list;
+  const candidates = order.map((root) => ({ root, free: freeBytes(root) }));
   const fits = candidates.find((item) => item.free != null && item.free >= need);
   if (fits) return fits;
   const known = candidates.filter((item) => item.free != null).sort((a, b) => b.free - a.free)[0];
   const error = new Error("no space");
   error.code = "no-space";
   error.need = need;
-  error.root = known?.root ?? "/data";
+  error.root = known?.root ?? (preferred || "/data");
   error.free = known?.free ?? 0;
   throw error;
 }
@@ -80,6 +88,8 @@ function recordOf(job) {
     phase: job.phase,
     error: job.error || "",
     errorCode: job.errorCode || "",
+    // 选盘也存下来：重启后接着装的那一款要落回用户选过的盘。
+    root: job.root || "",
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
   };
@@ -119,7 +129,7 @@ function recordsOf(jobs) {
  *   fraction   0..1，跨全部包的总进度
  *   speed      当前速度（字节/秒），非进行中时为 0
  *   eta        预计剩余秒数，速度未知时为 0
- *   root       目标盘
+ *   root       目标盘：入队时是用户选的盘，开跑后是实际落包的那块
  *   file       当前文件路径
  *   error      失败原因
  */
@@ -298,7 +308,8 @@ export function createInstallQueue() {
     if (!items.length) throw failure("no-releases", "no packages to install");
 
     const totalBytes = items.reduce((sum, release) => sum + (Number(release.size_bytes) || 0), 0);
-    const target = pickRoot(totalBytes);
+    // job.root 是排进队列时用户选的盘；没选过（网页下发）才让 pickRoot 自己挑。
+    const target = pickRoot(totalBytes, job.root);
     patch(job.id, {
       root: target.root,
       totalBytes,
@@ -370,7 +381,8 @@ export function createInstallQueue() {
     pendingTitleIds() {
       return jobs.filter((job) => !FINISHED.includes(job.phase)).map((job) => job.titleId);
     },
-    start(game) {
+    /** @param {{nas?: {server?: string, titleId?: string}}} game @param {string} [root] 用户选的盘 */
+    start(game, root = "") {
       if (!game?.nas?.server || !game?.nas?.titleId) {
         return Promise.reject(failure("not-nas", "not a ps5-manager game"));
       }
@@ -396,7 +408,7 @@ export function createInstallQueue() {
         bytes: 0,
         totalBytes: 0,
         fraction: 0,
-        root: "",
+        root,
         file: "",
         error: "",
         errorCode: "",
@@ -438,7 +450,8 @@ export function createInstallQueue() {
       if (!job || !job.game) return;
       jobs = jobs.filter((item) => item.id !== id);
       emit();
-      void this.start(job.game);
+      // 重试要落在原来那块盘上，否则用户选过的盘会被悄悄改回内置。
+      void this.start(job.game, job.root);
     },
     remove(id) {
       const job = jobs.find((item) => item.id === id);
