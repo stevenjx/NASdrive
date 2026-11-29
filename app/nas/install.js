@@ -1,47 +1,30 @@
-// 从 NAS 下载 PKG 并交给主机安装服务。
+// 从 NAS 把 PKG 交给主机安装服务。
 //
 // 一次只装一款：主机安装服务本身是串行的，并发只会让进度互相打架。
 // 队列允许预先排多款，装完一款自动开始下一款。
 //
-// 与在线商店时代的下载队列不同，这里没有分片、镜像、解压、浏览器验证：
-// 只有「从局域网 HTTP 拉一个 .pkg → Packages.install → 删掉临时文件」。
+// 不落包：把 NAS 的 http 地址直接交给安装服务，它一边取一边装。原先的做法是先
+// 下载到本机再安装，那是两份空间（一个 100GB 的游戏要 200GB），而且内置盘上的
+// 临时包一旦下载失败还得清场。服务自己取流，这两件事都不存在。
+//
+// 这也让「选哪块盘」不再是「临时包放哪」——它只影响界面上的说明。
+// 游戏最终写到哪由主机的「设置 → 存储 → 保存位置」决定，应用改不了（安装服务
+// 没有对应的接口），所以界面上不能承诺「会装到这块盘」。
 
-import { Downloads, FileSystem, Packages, Platform } from "@ps5-react/core";
+import { Packages, Platform } from "@ps5-react/core";
 import { loadList, saveList } from "../state/saved.js";
-import { MARGIN2 } from "../state/space.js";
-import { canReadPackage, installRoots } from "../state/downloads.js";
+import { storageRoots } from "../state/downloads.js";
 import { releases as fetchReleases } from "./api.js";
 
-var FOLDER = "nasdrive-install";
 var HISTORY = "installs.json";
 var KEEP = 40;
 var LIVE = ["preparing", "downloading", "installing"];
 var FINISHED = ["done", "error", "cancelled"];
 
-function safeSegment(text) {
-  return String(text || "")
-    .replace(/[\\/\0]/g, "_")
-    .replace(/^\.+$/, "_")
-    .slice(0, 120);
-}
-
-function fileName(release, titleId) {
-  const raw = safeSegment(release.filename) || `${titleId}.pkg`;
-  return /\.pkg$/i.test(raw) ? raw : `${raw}.pkg`;
-}
-
-function freeBytes(root) {
-  try {
-    return FileSystem.diskUsage(root).free;
-  } catch {
-    return null;
-  }
-}
-
-// 只列主机安装服务认得的盘（内置 / USB）。M.2 扩展盘上的包主机不读，见 installRoots 的注释。
+// 选盘：只是给界面一个「装到哪」的标识。不落包之后，磁盘空间不再参与判断。
 function roots() {
   try {
-    const list = installRoots();
+    const list = storageRoots();
     return Array.isArray(list) && list.length ? list : ["/data"];
   } catch {
     return ["/data"];
@@ -49,29 +32,18 @@ function roots() {
 }
 
 /**
- * 选一块装得下的盘。
+ * 挑一块「装目标盘」。
  *
- * preferred 是用户在详情页选的那块盘：选了就只在它上面落包，空间不够直接报错，不换盘。
- * 选盘本来就是为了把几十 GB 的临时包放到别的盘去，悄悄换回内置等于没选。
- * 没指定（网页端下发安装命令，那边没有选盘的地方）时才按老规矩：内置 /data 优先。
+ * 不落包了，所以这里不再看剩余空间——包是主机自己取到内部暂存区的，那块盘满不满
+ * 跟安装没关系；游戏最终写到哪又由主机设置决定，应用判断不了。这里只剩一件事：
+ * 手上要有一个盘的标识给界面用。
  *
- * 例外是扩展存储：那里不落包（见 installFromURL），所以既不看它的剩余空间，也不要求它挂载着。
+ * preferred 是用户在详情页选的那块盘，选了就用它，不换盘——悄悄换掉等于没选。
+ * 没指定（网页端下发安装命令，那边没有选盘的地方）时按老规矩内置优先。
  */
-function pickRoot(bytes, preferred) {
-  if (preferred && !canReadPackage(preferred)) return { root: preferred, free: freeBytes(preferred) };
-  const need = bytes + MARGIN2;
+function pickRoot(preferred) {
   const list = roots();
-  const order = preferred && list.includes(preferred) ? [preferred] : list;
-  const candidates = order.map((root) => ({ root, free: freeBytes(root) }));
-  const fits = candidates.find((item) => item.free != null && item.free >= need);
-  if (fits) return fits;
-  const known = candidates.filter((item) => item.free != null).sort((a, b) => b.free - a.free)[0];
-  const error = new Error("no space");
-  error.code = "no-space";
-  error.need = need;
-  error.root = known?.root ?? (preferred || "/data");
-  error.free = known?.free ?? 0;
-  throw error;
+  return preferred && list.includes(preferred) ? preferred : list[0] || "/data";
 }
 
 function failure(code, message) {
@@ -152,7 +124,6 @@ export function createInstallQueue() {
   let task = null;
   let running = null;
   let cancelled = false;
-  let currentFile = "";
 
   // 上次运行留下的记录：已完成的照旧展示；排队中和「进程被杀时正在跑」的重新排队，
   // 重启后接着装——这正是落盘的意义，否则排好的几款一重启就白排了。
@@ -212,16 +183,6 @@ export function createInstallQueue() {
     emit();
   };
 
-  const cleanup = async (path) => {
-    for (const target of [path, `${path}.complete`, `${path}.part`]) {
-      try {
-        if (FileSystem.exists(target)) await FileSystem.removeAsync(target);
-      } catch (error) {
-        console.log(`[nas] ${target} 未删除: ${error.message}`);
-      }
-    }
-  };
-
   // 速率估计。原生侧的进度是 250ms 轮询出来的，相邻两次回调的间隔并不均匀，
   // 直接拿差值算速度会让数字疯狂跳动，所以按 0.4 秒采样一次再做指数滑动平均。
   const meter = { at: 0, bytes: 0, speed: 0 };
@@ -260,9 +221,10 @@ export function createInstallQueue() {
     });
   };
 
-  // 扩展存储（M.2 / USB 扩展盘）上的包主机安装服务不读——同一个包放 /data 能装，放 /mnt/ext1
-  // 会被拒（0x80B21106）。但它自己会去下载 http 地址，所以这些盘上不落包，直接把 NAS 的地址
-  // 交给它：包不落地、不占本机空间，也不用管那块盘能不能当安装来源。
+  // 把 NAS 的地址交给主机安装服务，由它自己取流。包不落到任何盘上，所以：
+  //   - 不占一份临时空间（先下载再安装要两份，100GB 的游戏就是 200GB）
+  //   - 也不存在「临时包放哪块盘」的问题——M.2 上的包主机不读（0x80B21106），
+  //     但 URL 它是自己取到内部暂存区再装的，那块盘能不能当安装来源就无所谓了。
   async function installFromURL(ctx, release, index, baseBytes) {
     const size = Number(release.size_bytes) || 0;
     // 主机一边取一边装，速度要从头量。
@@ -283,7 +245,7 @@ export function createInstallQueue() {
     install.subscribe((progress) => {
       const written = Number(progress.written) || 0;
       const total = Number(progress.total) || size;
-      // written 是主机已经取到的字节，与本地下载阶段同一套坐标。
+      // written 是主机已经取到的字节，与进度条的坐标一致。
       const position = baseBytes + (total ? (written / total) * size : 0);
       reportProgress(ctx.id, position, ctx.totalBytes, { received: written, bytes: total });
     });
@@ -292,59 +254,10 @@ export function createInstallQueue() {
     return size;
   }
 
-  // ctx 是本次运行的不变量（目标盘、总字节、标题），与 jobs 数组里的可变更新解耦：
+  // ctx 是本次运行的不变量（总字节、标题），与 jobs 数组里的可变更新解耦：
   // patch() 会替换数组里的对象，直接读 job 字段会读到旧值。
   async function installOne(ctx, release, index, baseBytes) {
-    if (!canReadPackage(ctx.root)) return installFromURL(ctx, release, index, baseBytes);
-    const dir = `${ctx.root}/${FOLDER}/${safeSegment(ctx.titleId)}`;
-    const path = `${dir}/${fileName(release, ctx.titleId)}`;
-    currentFile = path;
-    FileSystem.mkdir(dir, { recursive: true });
-    await cleanup(path);
-
-    const size = Number(release.size_bytes) || 0;
-    // 每个包都是一条新的字节流，速度要从头量。
-    resetMeter();
-    patch(ctx.id, {
-      phase: "downloading",
-      step: index + 1,
-      file: path,
-      received: 0,
-      bytes: size,
-      fraction: ctx.totalBytes ? baseBytes / ctx.totalBytes : 0,
-      speed: 0,
-      eta: 0,
-    });
-
-    task = Downloads.enqueue({ url: release.url, destination: path });
-    task.subscribe((progress) => {
-      const received = Number(progress.written ?? progress.received) || 0;
-      const total = Number(progress.total) || size;
-      reportProgress(ctx.id, baseBytes + received, ctx.totalBytes, { received, bytes: total });
-    });
-    await task.done;
-    task = null;
-
-    // 下载刚好跑完时按下的取消：包已经在盘上，但还没交给主机，这时停下来是安全的。
-    // 过了这一行主机就开始读它，再取消只能变成「断开连接」，文件不能删。
-    if (cancelled) throw failure("cancelled", "cancelled");
-
-    patch(ctx.id, { phase: "installing", received: 0, bytes: size });
-    const install = Packages.install({ path, name: release.title || ctx.title });
-    task = install;
-    install.subscribe((progress) => {
-      const written = Number(progress.written) || 0;
-      const total = Number(progress.total) || size;
-      // 安装阶段报的是「这个包装了多少」，按包大小折算回全局字节位置。
-      const position = baseBytes + (total ? (written / total) * size : 0);
-      reportProgress(ctx.id, position, ctx.totalBytes, { received: written, bytes: total });
-    });
-    await install.done;
-    task = null;
-
-    // 装完就删，避免一个 100GB 的游戏占两份空间。
-    await cleanup(path);
-    return size;
+    return installFromURL(ctx, release, index, baseBytes);
   }
 
   async function run(job) {
@@ -358,17 +271,17 @@ export function createInstallQueue() {
     if (!items.length) throw failure("no-releases", "no packages to install");
 
     const totalBytes = items.reduce((sum, release) => sum + (Number(release.size_bytes) || 0), 0);
-    // job.root 是排进队列时用户选的盘；没选过（网页下发）才让 pickRoot 自己挑。
-    const target = pickRoot(totalBytes, job.root);
+    // job.root 是排进队列时用户选的盘，留着给界面显示；它不影响安装写到哪。
+    const root = pickRoot(job.root);
     patch(job.id, {
-      root: target.root,
+      root,
       totalBytes,
       totalSteps: items.length,
       bytes: totalBytes,
       sizeBytes: totalBytes,
     });
 
-    const ctx = { id: job.id, root: target.root, totalBytes, titleId, title: job.title };
+    const ctx = { id: job.id, totalBytes, titleId, title: job.title };
     let doneBytes = 0;
     for (let index = 0; index < items.length; index++) {
       if (cancelled) throw failure("cancelled", "cancelled");
@@ -393,7 +306,6 @@ export function createInstallQueue() {
     } catch (error) {
       const code = error?.code || "";
       if (cancelled || code === "cancelled") {
-        if (currentFile) await cleanup(currentFile);
         patch(next.id, { phase: "cancelled", error: "", errorCode: "", speed: 0, eta: 0, finishedAt: Date.now() });
       } else {
         const message = error?.message || String(error);
@@ -412,7 +324,6 @@ export function createInstallQueue() {
     } finally {
       running = null;
       task = null;
-      currentFile = "";
       void pump();
     }
   }

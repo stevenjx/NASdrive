@@ -11,10 +11,10 @@ import { ProblemNote } from './DownloadProblem.jsx';
 import { formatPercent2 } from '../i18n/core.js';
 import { useT } from '../i18n/index.js';
 import { installQueue, useInstalls } from '../nas/queue.js';
-import { driveName, canReadPackage, storageRoots } from '../state/downloads.js';
+import { driveName, storageRoots } from '../state/downloads.js';
+import { useInstalledIds } from '../state/installed.js';
 import { useNavActions } from '../state/nav.jsx';
 import { formatBytes, formatDuration, formatSpeed } from '../state/size.js';
-import { MARGIN2 } from '../state/space.js';
 import { useFreeSpace } from './useFreeSpace.js';
 import { FocusRing } from '../ui/FocusRing.jsx';
 import { Icon } from '../ui/Icon.jsx';
@@ -52,10 +52,9 @@ import { FocusScope, Text, View, motion } from '@ps5-react/core';
     }
   }
 
-  // 选盘那一行与展开列表共用的说明。扩展盘上不落包（主机自己去 NAS 取），写「直装」比写
-  // 剩余空间有用——那里根本不会写入；「保存到」三个字也就跟着不适用了。
+  // 选盘那一行与展开列表共用的说明。
+  // 装哪块盘只影响主机把游戏写到哪；包是从 NAS 直接取流的，不在这块盘上落文件。
   function driveDetail(t2, option, free) {
-    if (!canReadPackage(option)) return [driveName(option), t2("download.direct")].join(" \xB7 ");
     return [driveName(option), free != null ? t2("download.free", { size: formatBytes(free) }) : ""].filter(Boolean).join(" \xB7 ");
   }
 
@@ -82,6 +81,9 @@ import { FocusScope, Text, View, motion } from '@ps5-react/core';
   export function InstallButton({ game, start, nextDown }) {
     const t2 = useT();
     const jobs = useInstalls();
+    // 「已安装」只认主机上的目录。安装记录是历史，卸载之后那条 done 还在，
+    // 拿它当依据会让已经删掉的游戏一直显示「已安装」，装不回去。
+    const onConsole = useInstalledIds().has(game?.nas?.titleId);
     const { push, focusLater } = useNavActions();
     const [roots] = useState(() => {
       try {
@@ -102,12 +104,12 @@ import { FocusScope, Text, View, motion } from '@ps5-react/core';
     const job = mine.find((item) => item.phase === "queued" || BUSY.includes(item.phase)) ?? mine[0] ?? null;
     const running = job && BUSY.includes(job.phase);
     const queued = job?.phase === "queued";
-    const done = job?.phase === "done";
+    // 只看主机目录：安装记录是历史，卸载之后那条 done 还在，拿它当依据会让已经删掉的
+    // 游戏一直显示「已安装」，装不回去。
+    const done = onConsole;
     const failed = job?.phase === "error";
     const fraction = job ? Math.max(0, Math.min(1, job.fraction || 0)) : 0;
     const need = game.sizeBytes || 0;
-    // 扩展盘上不落包，没有「装不下」这回事（游戏装到哪由主机自己的默认位置决定）。
-    const lacking = !job && need > 0 && canReadPackage(root) && free[storage] != null && free[storage] < need + MARGIN2;
 
     // 收起列表并把焦点放回「保存到」那一行：展开的行一消失，焦点就没人接了。
     const closePicker = () => {
@@ -142,11 +144,9 @@ import { FocusScope, Text, View, motion } from '@ps5-react/core';
     const hidden = (1 - fraction) * WIDTH6;
     const problem = failure
       ? { title: failure, action: "" }
-      : lacking
-        ? { title: t2("nas.error.noSpace"), action: t2("nas.needSpace", { size: formatBytes(need + MARGIN2) }) }
-        : failed
-          ? { title: errorText(t2, job.errorCode, job.error), action: t2("nas.retryInstall") }
-          : null;
+      : failed
+        ? { title: errorText(t2, job.errorCode, job.error), action: t2("nas.retryInstall") }
+        : null;
     const packages = [
       t2("nas.packages", { count: game.nas.packageCount }),
       game.nas.hasPatch ? t2("nas.patch") : "",
@@ -207,9 +207,7 @@ import { FocusScope, Text, View, motion } from '@ps5-react/core';
             nextFocusDown: picking ? `download-drive:${game.id}:0` : job ? `download-queue:${game.id}` : nextDown,
             selected: picking,
             onPress: roots.length > 1 ? () => (picking ? closePicker() : setPicking(true)) : null,
-            text: canReadPackage(root)
-              ? [t2("download.saveTo", { drive: driveName(root) }), free[storage] != null ? t2("download.free", { size: formatBytes(free[storage]) }) : ""].filter(Boolean).join(" \xB7 ")
-              : driveDetail(t2, root, free[storage])
+            text: t2("download.saveTo", { drive: driveName(root) })
           }
         ),
         // 展开的列表就地长在这一行下面：详情页整个在 ScrollView 里，绝对定位的下拉会被滚动容器挡住、也拿不到焦点。

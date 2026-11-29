@@ -19,7 +19,7 @@ import { ServerScreen } from './nas/ServerScreen.jsx';
 import { SearchScreen } from './search/index.jsx';
 import { getGame, warmCovers } from './state/catalog.js';
 import { refreshHomeArt } from './state/home-art.js';
-import { sweepLeftovers } from './state/installed.js';
+import { sweepLeftovers, watchInstalls } from './state/installed.js';
 import { NavProvider, useIsImmersive, useNavActions, useNavState } from './state/nav.jsx';
 import { StoreFreeze, StoreProvider } from './state/store.jsx';
 import { Header } from './ui/Header.jsx';
@@ -53,6 +53,8 @@ import { VERSION } from './version.js';
     (0, useEffect)(() => installQueue.resume(), []);
     // 卸载被打断留下的补丁 / DLC 目录顺手清掉，它们不占界面但占空间。
     (0, useEffect)(() => void sweepLeftovers(), []);
+    // 装完之后重扫主机目录：已安装标记只认主机上的目录，不认安装记录。
+    (0, useEffect)(() => watchInstalls(), []);
     (0, useEffect)(() => {
       if (status !== "ready" && status !== "empty") return void 0;
       const id = setTimeout(() => {

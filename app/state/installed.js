@@ -29,14 +29,54 @@ function publish(next) {
   for (const listener of listeners) listener();
 }
 
-function names(kind) {
-  try {
-    return FileSystem.readDir(`${BASE}/${kind}`)
-      .filter((entry) => entry.isDirectory && TITLE_ID.test(entry.name))
-      .map((entry) => entry.name);
-  } catch {
-    return [];
+/**
+ * 所有可能装着游戏的卷。
+ *
+ * 游戏不一定在内置盘上：主机「设置 → 存储 → 保存位置」选 M.2 时，它会装到
+ * /mnt/ext1。只扫 /user 的话，装到 M.2 的游戏在界面里永远显示「安装」。
+ *
+ * 这里不猜路径：把内置和每个已挂载的扩展盘都列出来，谁那儿没目录就自然扫不到。
+ */
+function bases() {
+  if (DESKTOP) {
+    // 桌面上没有 /mnt/ext1。留一个可选的第二卷目录，预览里才能验「装在扩展盘上也能认出来」；
+    // 上机时走下面那条真实分支，这段不会执行。
+    const extra = `${FileSystem.dataDir}/installed-ext`;
+    try {
+      if (FileSystem.readDir(extra).length) return [BASE, extra];
+    } catch {}
+    return [BASE];
   }
+  const list = [BASE];
+  try {
+    for (const mount of FileSystem.mounts()) {
+      if (/^\/mnt\/(?:ext|usb)\d+$/.test(mount.path) && !list.includes(mount.path)) list.push(mount.path);
+    }
+  } catch {
+    // 挂载读不到就只扫内置，与原来的行为一致。
+  }
+  return list;
+}
+
+/** 同一个 TitleID 在多个卷上都有目录时只取一个：重复的 key 会让列表渲染出重影。 */
+function scan(kind) {
+  const found = new Map();
+  for (const base of bases()) {
+    let entries;
+    try {
+      entries = FileSystem.readDir(`${base}/${kind}`);
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory && TITLE_ID.test(entry.name) && !found.has(entry.name)) found.set(entry.name, base);
+    }
+  }
+  return found;
+}
+
+function names(kind) {
+  return [...scan(kind).keys()];
 }
 
 /** 读不到就当没有——缺文件在真机上很常见，不该让整次扫描停下来。 */
@@ -53,16 +93,16 @@ function readText(path) {
  * 的 param.sfo。目录也有两处——appmeta 是安装服务生成的，而 ShadowMount 注册的目录挂载标题
  * 未必有，它的 sce_sys 就在本体目录里。四处都找一遍，库里的名字优先于这里（见 nameOf）。
  */
-function hostName(titleId) {
-  for (const base of [`${BASE}/appmeta/${titleId}`, `${BASE}/app/${titleId}/sce_sys`]) {
-    const json = readText(`${base}/param.json`);
+function hostName(titleId, base) {
+  for (const dir of [`${base}/appmeta/${titleId}`, `${base}/app/${titleId}/sce_sys`]) {
+    const json = readText(`${dir}/param.json`);
     if (json) {
       try {
         const name = JSON.parse(json).titleName;
         if (typeof name === 'string' && name.trim()) return toSimplified(name.trim());
       } catch {}
     }
-    const sfo = titleFromSfo(readText(`${base}/param.sfo`));
+    const sfo = titleFromSfo(readText(`${dir}/param.sfo`));
     if (sfo) return toSimplified(sfo);
   }
   return '';
@@ -94,15 +134,15 @@ function sizeOf(path, budget) {
 }
 
 export function scanInstalled() {
-  const apps = names('app');
-  const patches = new Set(names('patch'));
-  const extras = new Set(names('addcont'));
-  const titles = apps.map((titleId) => {
-    const path = `${BASE}/app/${titleId}`;
+  const apps = scan('app');
+  const patches = scan('patch');
+  const extras = scan('addcont');
+  const titles = [...apps.entries()].map(([titleId, base]) => {
+    const path = `${base}/app/${titleId}`;
     return {
       titleId,
       path,
-      name: hostName(titleId),
+      name: hostName(titleId, base),
       size: sizeOf(path, { left: SCAN_BUDGET }),
       patched: patches.has(titleId),
       dlc: extras.has(titleId),
@@ -125,12 +165,14 @@ export async function uninstall(titleId, onProgress) {
     await task.done;
   }
   for (const kind of KINDS) {
-    const path = `${BASE}/${kind}/${titleId}`;
-    try {
-      if (FileSystem.exists(path)) await FileSystem.removeAsync(path);
-    } catch (error) {
-      // 服务已经删掉了就没什么可做的；真删不动要让调用方看见。
-      if (FileSystem.exists(path)) throw error;
+    for (const base of bases()) {
+      const path = `${base}/${kind}/${titleId}`;
+      try {
+        if (FileSystem.exists(path)) await FileSystem.removeAsync(path);
+      } catch (error) {
+        // 服务已经删掉了就没什么可做的；真删不动要让调用方看见。
+        if (FileSystem.exists(path)) throw error;
+      }
     }
   }
   scanInstalled();
@@ -144,19 +186,22 @@ export async function uninstall(titleId, onProgress) {
  * 而一个补丁往往几十 GB。
  *
  * 两条硬条件，缺一不可：
- *   - 本体目录还在就不动：那是正常安装的补丁 / DLC
+ *   - 本体目录还在就不动：那是正常安装的补丁 / DLC。判断是**跨卷**的——
+ *     本体在 /user、补丁在 /mnt/ext1 也算装好了，不能因为只看内置就把它删掉
  *   - 队列里没跑完的标题不动：安装过程中本体目录还没建出来，这时删掉会把安装弄坏
  *
- * 失败只记日志：清残留是顺手做的事，不该在启动时把界面卡住或报错。
+ * 只扫已挂载的卷：盘拔了就扫不到，也就不会去动它。失败只记日志——清残留是顺手做的事，
+ * 不该在启动时把界面卡住或报错。
  */
 export async function sweepLeftovers() {
   const installed = new Set(names('app'));
   const busy = new Set(installQueue.pendingTitleIds());
   const removed = [];
   for (const kind of SWEPT) {
-    for (const titleId of names(kind)) {
+    // 补丁和 DLC 可能在另一个卷上：本体在 /user、补丁在 /mnt/ext1 这种情况是真会发生的。
+    for (const [titleId, base] of scan(kind)) {
       if (installed.has(titleId) || busy.has(titleId)) continue;
-      const path = `${BASE}/${kind}/${titleId}`;
+      const path = `${base}/${kind}/${titleId}`;
       try {
         await FileSystem.removeAsync(path);
         removed.push(`${kind}/${titleId}`);
@@ -183,6 +228,29 @@ export function useInstalled() {
     if (!state.scanned) scanInstalled();
   }, []);
   return state;
+}
+
+/**
+ * 队列里出现「刚装完」的那一款时重扫一次主机目录。
+ *
+ * 为什么是这里而不是安装队列里：队列的 done 只说明安装服务接受了包，不能说明
+ * 主机上还有个能启动的游戏（卸载后那条历史还在）。已安装标记的唯一依据必须是
+ * 主机自己的目录，所以装完之后主动重扫一次，让标记跟着目录走。
+ *
+ * 依赖方向也只能是这样：installed → queue 是单向的，反过来做会成环，
+ * 而 queue.js 在模块顶层就建了单例。
+ */
+export function watchInstalls() {
+  let seen = new Set(installQueue.snapshot().filter((job) => job.phase === "done").map((job) => job.id));
+  return installQueue.subscribe((jobs) => {
+    const done = new Set(jobs.filter((job) => job.phase === "done").map((job) => job.id));
+    let fresh = false;
+    for (const id of done) {
+      if (!seen.has(id)) fresh = true;
+    }
+    seen = done;
+    if (fresh) scanInstalled();
+  });
 }
 
 /** 卡片右下角的勾只需要「装没装」。 */
