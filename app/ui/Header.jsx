@@ -96,147 +96,146 @@ import { FocusScope, Text, View } from '@ps5-react/core';
                 nextFocusDown: down
               }
             ),
-            /* @__PURE__ */ (0, jsxs)(View, { style: { position: "relative" }, children: [
+              /* @__PURE__ */ (0, jsxs)(View, { style: { position: "relative" }, children: [
+                /* @__PURE__ */ (0, jsx)(
+                  NavItem,
+                  {
+                    focusKey: keyOf("catalog"),
+                    label: t2("nav.browse"),
+                    trailing: browsing ? "chevronUp" : "chevronDown",
+                    current: shown === "catalog",
+                    onPress: () => setBrowsing((open) => !open),
+                    onLayout: track("catalog"),
+                    nextFocusDown: down,
+                    onFocus: browseFocus.onFocus,
+                    onBlur: () => {
+                      browseFocus.onBlur();
+                      if (!browsingNow.current) leaveBrowse();
+                    }
+                  }
+                ),
+                /* @__PURE__ */ (0, jsxs)(Menu, { open: browsing, onClose: () => setBrowsing(false), rows: genres.length + 2, children: [
+                  /* @__PURE__ */ (0, jsx)(
+                    MenuItem,
+                    {
+                      label: t2("nav.allGames"),
+                      checked: section === "catalog" && !filters.genre.length,
+                      autoFocus: !onlyGenre,
+                      onSelect: () => on.show(NO_FILTERS, "newest", void 0, "catalog")
+                    }
+                  ),
+                  /* @__PURE__ */ (0, jsx)(MenuDivider, {}),
+                  genres.map(
+                    (genre) => /* @__PURE__ */ (0, jsx)(
+                      MenuItem,
+                      {
+                        label: genreLabel(genre),
+                        checked: onlyGenre === genre,
+                        onSelect: () => on.show({ ...NO_FILTERS, genre: [genre] }, "newest")
+                      },
+                      genre
+                    )
+                  )
+                ] })
+              ] })
+            ] }),
+            // 排序这两项跟上面同一行文字：原来放在右半区，品牌靠左之后中间空出一大片。
+            /* @__PURE__ */ (0, jsxs)(View, { style: { [rtl ? "marginRight" : "marginLeft"]: 12, flexDirection: "row", alignItems: "center", gap: 4 }, children: [
               /* @__PURE__ */ (0, jsx)(
                 NavItem,
                 {
-                  focusKey: keyOf("catalog"),
-                  label: t2("nav.browse"),
-                  trailing: browsing ? "chevronUp" : "chevronDown",
-                  current: shown === "catalog",
-                  onPress: () => setBrowsing((open) => !open),
-                  onLayout: track("catalog"),
-                  nextFocusDown: down,
-                  onFocus: browseFocus.onFocus,
-                  onBlur: () => {
-                    browseFocus.onBlur();
-                    if (!browsingNow.current) leaveBrowse();
-                  }
+                  focusKey: keyOf("top"),
+                  label: t2("nav.top"),
+                  current: shown === "top",
+                  onPress: on.top,
+                  onLayout: track("top"),
+                  nextFocusDown: down
                 }
               ),
-              /* @__PURE__ */ (0, jsxs)(Menu, { open: browsing, onClose: () => setBrowsing(false), rows: genres.length + 2, children: [
-                /* @__PURE__ */ (0, jsx)(
-                  MenuItem,
-                  {
-                    label: t2("nav.allGames"),
-                    checked: section === "catalog" && !filters.genre.length,
-                    autoFocus: !onlyGenre,
-                    onSelect: () => on.show(NO_FILTERS, "newest", void 0, "catalog")
-                  }
-                ),
-                /* @__PURE__ */ (0, jsx)(MenuDivider, {}),
-                genres.map(
-                  (genre) => /* @__PURE__ */ (0, jsx)(
-                    MenuItem,
-                    {
-                      label: genreLabel(genre),
-                      checked: onlyGenre === genre,
-                      onSelect: () => on.show({ ...NO_FILTERS, genre: [genre] }, "newest")
-                    },
-                    genre
-                  )
-                )
-              ] })
+              /* @__PURE__ */ (0, jsx)(
+                NavItem,
+                {
+                  focusKey: keyOf("new"),
+                  label: t2("nav.new"),
+                  current: shown === "new",
+                  onPress: on.new,
+                  onLayout: track("new"),
+                  nextFocusDown: down
+                }
+              )
             ] })
-          ] })
-        ] }),
-        /* @__PURE__ */ (0, jsxs)(View, { style: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 24 }, children: [
-          /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 4 }, children: [
-            /* @__PURE__ */ (0, jsx)(
-              NavItem,
-              {
-                focusKey: keyOf("top"),
-                label: t2("nav.top"),
-                current: shown === "top",
-                onPress: on.top,
-                onLayout: track("top"),
-                nextFocusDown: down
-              }
-            ),
-            /* @__PURE__ */ (0, jsx)(
-              NavItem,
-              {
-                focusKey: keyOf("new"),
-                label: t2("nav.new"),
-                current: shown === "new",
-                onPress: on.new,
-                onLayout: track("new"),
-                nextFocusDown: down
-              }
-            )
           ] }),
-          /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 4 }, children: [
-            /* @__PURE__ */ (0, jsx)(
-              NavItem,
-              {
-                focusKey: keyOf("favorites"),
-                icon: "heart",
-                label: favorites ? String(favorites) : null,
-                current: shown === "favorites",
-                onPress: on.favorites,
-                onLayout: track("favorites"),
-                nextFocusDown: down,
-                ...focusEnd(rtl, keyOf("downloads"))
-              }
-            ),
-            /* @__PURE__ */ (0, jsx)(
-              NavItem,
-              {
-                focusKey: keyOf("downloads"),
-                icon: "download",
-                current: shown === "downloads",
-                onPress: on.downloads,
-                onLayout: track("downloads"),
-                nextFocusDown: down,
-                children: BADGE
-              }
-            ),
-            /* @__PURE__ */ (0, jsx)(
-              NavItem,
-              {
-                focusKey: keyOf("installed"),
-                icon: "circleCheck",
-                current: shown === "installed",
-                onPress: on.installed,
-                onLayout: track("installed"),
-                nextFocusDown: down
-              }
-            ),
-            /* @__PURE__ */ (0, jsx)(
-              NavItem,
-              {
-                focusKey: keyOf("nas"),
-                icon: "hardDrive",
-                label: t2("nav.nas"),
-                current: shown === "nas",
-                onPress: on.nas,
-                onLayout: track("nas"),
-                nextFocusDown: down
-              }
-            ),
-            /* @__PURE__ */ (0, jsx)(
-              NavItem,
-              {
-                focusKey: keyOf("files"),
-                icon: "folder",
-                current: shown === "files",
-                onPress: on.files,
-                onLayout: track("files"),
-                nextFocusDown: down
-              }
-            ),
-            /* @__PURE__ */ (0, jsx)(
-              NavItem,
-              {
-                focusKey: "nav:language",
-                icon: "settings",
-                onPress: () => setChoosingLanguage(true),
-                nextFocusDown: down,
-                ...focusEnd(rtl, "nav:language")
-              }
-            ),
-            /* @__PURE__ */ (0, jsx)(ButtonGlyph, { button: rtl ? "l1" : "r1" })
-          ] })
+        /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", alignItems: "center", gap: 4 }, children: [
+          /* @__PURE__ */ (0, jsx)(
+            NavItem,
+            {
+              focusKey: keyOf("favorites"),
+              icon: "heart",
+              label: favorites ? String(favorites) : null,
+              current: shown === "favorites",
+              onPress: on.favorites,
+              onLayout: track("favorites"),
+              nextFocusDown: down,
+              ...focusEnd(rtl, keyOf("downloads"))
+            }
+          ),
+          /* @__PURE__ */ (0, jsx)(
+            NavItem,
+            {
+              focusKey: keyOf("downloads"),
+              icon: "download",
+              current: shown === "downloads",
+              onPress: on.downloads,
+              onLayout: track("downloads"),
+              nextFocusDown: down,
+              children: BADGE
+            }
+          ),
+          /* @__PURE__ */ (0, jsx)(
+            NavItem,
+            {
+              focusKey: keyOf("installed"),
+              icon: "circleCheck",
+              current: shown === "installed",
+              onPress: on.installed,
+              onLayout: track("installed"),
+              nextFocusDown: down
+            }
+          ),
+          /* @__PURE__ */ (0, jsx)(
+            NavItem,
+            {
+              focusKey: keyOf("nas"),
+              icon: "hardDrive",
+              label: t2("nav.nas"),
+              current: shown === "nas",
+              onPress: on.nas,
+              onLayout: track("nas"),
+              nextFocusDown: down
+            }
+          ),
+          /* @__PURE__ */ (0, jsx)(
+            NavItem,
+            {
+              focusKey: keyOf("files"),
+              icon: "folder",
+              current: shown === "files",
+              onPress: on.files,
+              onLayout: track("files"),
+              nextFocusDown: down
+            }
+          ),
+          /* @__PURE__ */ (0, jsx)(
+            NavItem,
+            {
+              focusKey: "nav:language",
+              icon: "settings",
+              onPress: () => setChoosingLanguage(true),
+              nextFocusDown: down,
+              ...focusEnd(rtl, "nav:language")
+            }
+          ),
+          /* @__PURE__ */ (0, jsx)(ButtonGlyph, { button: rtl ? "l1" : "r1" })
         ] })
       ] }) }) })
     ] });

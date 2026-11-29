@@ -6,6 +6,7 @@
 // 因此 NAS 库和原来的静态 catalog 对 UI 完全同构，布局与交互不需要改。
 
 import { absoluteURL } from "./api.js";
+import { toSimplified } from "../i18n/tradsimp.js";
 
 // Bangumi 的「游戏类型」是自由文本，主流写法是缩写（AAVG / ARPG / ADV ...），
 // 卡片上直接显示没人看得懂。这里换成完整名称；表里没有的自由描述（如「3D动作平台」）
@@ -95,7 +96,8 @@ export function toGame(entry, server) {
     // TitleID 就是稳定主键：收藏、最近浏览、安装记录都按它记。
     id: entry.id,
     titleId: entry.id,
-    title: entry.title || entry.id,
+    // 港版 / 台版主机给的显示名是繁体，界面字体只有简体字形，先转再显示。
+    title: toSimplified(entry.title || entry.id),
     platform,
     platforms: [platform],
     genres: normalizeGenres(entry.genres),

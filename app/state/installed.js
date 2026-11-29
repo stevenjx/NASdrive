@@ -6,6 +6,7 @@
 // 直接删目录会留下首页一个点不开的图标。
 import { useEffect, useState } from 'react';
 import { FileSystem, Packages, Platform } from '@ps5-react/core';
+import { toSimplified } from '../i18n/tradsimp.js';
 import { installQueue } from '../nas/queue.js';
 
 const DESKTOP = Platform.OS === 'desktop';
@@ -41,7 +42,7 @@ function names(kind) {
 function hostName(titleId) {
   try {
     const name = JSON.parse(FileSystem.readFile(`${BASE}/appmeta/${titleId}/param.json`))?.titleName;
-    if (typeof name === 'string' && name.trim()) return name.trim();
+    if (typeof name === 'string' && name.trim()) return toSimplified(name.trim());
   } catch {}
   return '';
 }
