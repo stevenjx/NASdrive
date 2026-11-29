@@ -5,6 +5,7 @@ import '../assets/Inter-Regular.ttf';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 import { useState } from 'react';
 import { BackLink } from './BackLink.jsx';
+import { GameFacts } from './GameFacts.jsx';
 import { InstallButton } from './InstallButton.jsx';
 import { COVER, HERO, LOGO } from './art.js';
 import { SPAN_MAX, fitBytes } from '../i18n/fit.js';
@@ -84,7 +85,8 @@ import { Image, Text, View, motion } from '@ps5-react/core';
                 }
               )
             ] })
-          ] })
+          ] }),
+          /* @__PURE__ */ (0, jsx)(GameFacts, { game })
         ] })
       ] })
     ] });

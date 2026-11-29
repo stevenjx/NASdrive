@@ -557,6 +557,7 @@
     "installed.confirm.title": "Remove {title}?",
     "installed.empty": "Nothing installed yet",
     "installed.emptyDetail": "Games installed on this console appear here, with a way to remove them.",
+    "installed.error.installing": "Something is installing right now. The console won't remove a game until it finishes.",
     "installed.hasDlc": "DLC",
     "installed.hasPatch": "patch",
     "installed.panel.device": "This console",

@@ -7,7 +7,6 @@ import '../assets/Inter-Regular.ttf';
 import { jsx, jsxs } from 'react/jsx-runtime';
 import { useEffect, useRef, useState } from 'react';
 import { About } from './About.jsx';
-import { GameFacts } from './GameFacts.jsx';
 import { GameHero } from './GameHero.jsx';
 import { InstallToast, TOAST_MS } from './InstallToast.jsx';
 import { MediaGallery } from './MediaGallery.jsx';
@@ -90,13 +89,10 @@ import { AnimatePresence, FocusScope, ScrollView, Text, View } from '@ps5-react/
       /* @__PURE__ */ (0, jsxs)(ScrollView, { style: { flex: 1 }, children: [
         /* @__PURE__ */ (0, jsx)(GameHero, { game: shown, download, onBack }),
         /* @__PURE__ */ (0, jsxs)(View, { style: { paddingHorizontal: 48, paddingTop: 60, paddingBottom: 96 }, children: [
-          /* @__PURE__ */ (0, jsxs)(View, { style: { flexDirection: "row", gap: 84 }, children: [
-            /* @__PURE__ */ (0, jsxs)(View, { style: { width: 1308, gap: 84 }, children: [
-              shown.shots.length > 0 ? /* @__PURE__ */ (0, jsx)(MediaGallery, { shots: shown.shots, nextDown: about.length > 0 ? "game:about" : void 0, onOpen: setViewing }) : null,
-              about.length > 0 ? /* @__PURE__ */ (0, jsx)(About, { paragraphs: about }) : null,
-              shown.features.length > 0 ? /* @__PURE__ */ (0, jsx)(Features, { features: shown.features }) : null
-            ] }),
-            /* @__PURE__ */ (0, jsx)(GameFacts, { game: shown })
+          /* @__PURE__ */ (0, jsxs)(View, { style: { width: 1308, gap: 84 }, children: [
+            shown.shots.length > 0 ? /* @__PURE__ */ (0, jsx)(MediaGallery, { shots: shown.shots, nextDown: about.length > 0 ? "game:about" : void 0, onOpen: setViewing }) : null,
+            about.length > 0 ? /* @__PURE__ */ (0, jsx)(About, { paragraphs: about }) : null,
+            shown.features.length > 0 ? /* @__PURE__ */ (0, jsx)(Features, { features: shown.features }) : null
           ] }),
           related.length > 0 ? /* @__PURE__ */ (0, jsx)(Related, { games: related, onOpenGame }) : null
         ] })

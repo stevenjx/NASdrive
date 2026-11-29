@@ -1,6 +1,7 @@
-// Discover 首页：Spotlight + 推荐滑轨 + 榜单 + 类型专区 + 完整库网格。
+// Discover 首页：推荐滑轨 + 榜单 + 类型专区 + 完整库网格。
 //
-// 结构与旧商店一致；顶部多了一条"本地库"提示，告诉用户这些游戏来自哪台 NAS。
+// 顶部是一条"本地库"提示，告诉用户这些游戏来自哪台 NAS；
+// 「正在安装」不占内容流，固定在右上角。
 
 import '../assets/Inter-Regular.ttf';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
@@ -12,7 +13,6 @@ import { GenreRail } from './GenreRail.jsx';
 import { PageHints } from './PageHints.jsx';
 import { PopularRail } from './PopularRail.jsx';
 import { RecentRow } from './RecentRow.jsx';
-import { Spotlight } from './Spotlight.jsx';
 import { TopCharts } from './TopCharts.jsx';
 import { useT } from '../i18n/index.js';
 import { useLibrary } from '../nas/library.js';
@@ -54,18 +54,20 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
   var Sections = (0, memo)(function Sections2({ onOpenFilters }) {
     const onAction = useFavoriteAction();
     const { games } = useLibrary();
-    return /* @__PURE__ */ (0, jsx)(FocusScope, { trap: true, onAction, children: /* @__PURE__ */ (0, jsxs)(ScrollView, { style: { flex: 1, gap: 60, paddingHorizontal: 48 }, children: [
-      /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: { gap: 24, paddingTop: 36 }, children: [
-        /* @__PURE__ */ (0, jsx)(ServerNotice, {}),
-        games > 0 ? /* @__PURE__ */ (0, jsx)(Spotlight, {}) : /* @__PURE__ */ (0, jsx)(EmptyLibrary, {})
+    return /* @__PURE__ */ (0, jsx)(FocusScope, { trap: true, onAction, children: /* @__PURE__ */ (0, jsxs)(View, { style: { position: "relative", flex: 1 }, children: [
+      /* @__PURE__ */ (0, jsxs)(ScrollView, { style: { flex: 1, gap: 60, paddingHorizontal: 48 }, children: [
+        /* @__PURE__ */ (0, jsxs)(View, { scrollAnchor: true, style: { gap: 24, paddingTop: 36 }, children: [
+          /* @__PURE__ */ (0, jsx)(ServerNotice, {}),
+          games > 0 ? null : /* @__PURE__ */ (0, jsx)(EmptyLibrary, {})
+        ] }),
+        games > 0 ? /* @__PURE__ */ (0, jsx)(PopularRail, {}) : null,
+        games > 0 ? /* @__PURE__ */ (0, jsx)(RecentRow, {}) : null,
+        games > 0 ? /* @__PURE__ */ (0, jsx)(GenreRail, {}) : null,
+        games > 0 ? /* @__PURE__ */ (0, jsx)(TopCharts, {}) : null,
+        games > 0 ? /* @__PURE__ */ (0, jsx)(Catalog, { onOpenFilters }) : null,
+        /* @__PURE__ */ (0, jsx)(Footer, {})
       ] }),
-      games > 0 ? /* @__PURE__ */ (0, jsx)(PopularRail, {}) : null,
-      games > 0 ? /* @__PURE__ */ (0, jsx)(ContinueRow, {}) : null,
-      games > 0 ? /* @__PURE__ */ (0, jsx)(RecentRow, {}) : null,
-      games > 0 ? /* @__PURE__ */ (0, jsx)(TopCharts, {}) : null,
-      games > 0 ? /* @__PURE__ */ (0, jsx)(GenreRail, {}) : null,
-      games > 0 ? /* @__PURE__ */ (0, jsx)(Catalog, { onOpenFilters }) : null,
-      /* @__PURE__ */ (0, jsx)(Footer, {})
+      games > 0 ? /* @__PURE__ */ (0, jsx)(ContinueRow, {}) : null
     ] }) });
   });
   var BrowsePage = (0, memo)(function BrowsePage2() {

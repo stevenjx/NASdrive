@@ -529,6 +529,7 @@
   "installed.confirm.title": "卸载 {title}？",
   "installed.empty": "还没有已安装的游戏",
   "installed.emptyDetail": "从库里装一款，它就会出现在这里，也能在这里卸载。",
+  "installed.error.installing": "正在装另一款游戏，主机要等它装完才肯卸载。",
   "installed.hasDlc": "含 DLC",
   "installed.hasPatch": "含补丁",
   "installed.panel.device": "本机",

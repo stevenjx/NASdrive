@@ -46,16 +46,46 @@ function hostName(titleId) {
   return '';
 }
 
+/**
+ * 目录的真实占用。
+ *
+ * readDir 的每个 entry 自带 size，所以一次遍历就够了，不必再 stat 一遍。
+ * 上限用来兜底：个别游戏有几万个文件，真机上遍历太久会让已安装页迟迟不出数，
+ * 超出预算就先给出已累计的值——显示得略小，好过转圈。
+ */
+const SCAN_BUDGET = 20000;
+
+function sizeOf(path, budget) {
+  let entries;
+  try {
+    entries = FileSystem.readDir(path);
+  } catch {
+    return 0;
+  }
+  budget.left -= entries.length;
+  let total = 0;
+  for (const entry of entries) {
+    if (budget.left <= 0) break;
+    total += entry.isDirectory ? sizeOf(`${path}/${entry.name}`, budget) : entry.size || 0;
+  }
+  return total;
+}
+
 export function scanInstalled() {
   const apps = names('app');
   const patches = new Set(names('patch'));
   const extras = new Set(names('addcont'));
-  const titles = apps.map((titleId) => ({
-    titleId,
-    name: hostName(titleId),
-    patched: patches.has(titleId),
-    dlc: extras.has(titleId),
-  }));
+  const titles = apps.map((titleId) => {
+    const path = `${BASE}/app/${titleId}`;
+    return {
+      titleId,
+      path,
+      name: hostName(titleId),
+      size: sizeOf(path, { left: SCAN_BUDGET }),
+      patched: patches.has(titleId),
+      dlc: extras.has(titleId),
+    };
+  });
   titles.sort((a, b) => a.titleId.localeCompare(b.titleId));
   publish({ titles, ids: new Set(titles.map((title) => title.titleId)), scanned: true, error: '' });
   return titles;

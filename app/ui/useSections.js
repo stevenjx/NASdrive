@@ -63,7 +63,7 @@ import { useQueryActive, useStoreActions, useStoreState } from '../state/store.j
     const [on] = (0, useState)(() => ({
       show,
       search: () => topName.current !== "search" && nav.push({ name: "search" }, "nav:search"),
-      discover: () => show(NO_FILTERS, "newest", "spotlight:cta", "discover"),
+      discover: () => show(NO_FILTERS, "newest", "page", "discover"),
       top: () => show(NO_FILTERS, "rating", void 0, "top"),
       new: () => show(NO_FILTERS, "newest", void 0, "new"),
       favorites: () => show({ ...NO_FILTERS, wishlist: true }, "newest", void 0, "favorites"),

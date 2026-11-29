@@ -123,8 +123,11 @@ import { Text, View, motion } from '@ps5-react/core';
       ? [formatSpeed(job.speed), eta ? t2("downloads.timeLeft", { time: eta }) : ""].filter(Boolean).join(" \xB7 ")
       : "";
 
+    // 安装位置那一行只有在多块盘时才可聚焦，单盘时就别把手柄往不存在的焦点上引。
+    const below = roots.length > 1 ? `download-storage:${game.id}` : nextDown;
+
     return /* @__PURE__ */ (0, jsxs)(View, { style: { width: 408, gap: 12 }, children: [
-      /* @__PURE__ */ (0, jsxs)(View, { onPress: running || queued || done ? undefined : begin, autoFocus: true, focusKey: `download:${game.id}`, nextFocusDown: nextDown, style: (_state) => [
+      /* @__PURE__ */ (0, jsxs)(View, { onPress: running || queued || done ? undefined : begin, autoFocus: true, focusKey: `download:${game.id}`, nextFocusDown: below, style: (_state) => [
         { position: "relative", height: 72, width: 408, borderRadius: 9 },
         running || queued ? { backgroundColor: "#212125" } : [{ backgroundColor: "#f2f2f3" }, _state.focused ? { backgroundColor: "#fff" } : null]
       ], children: [
@@ -163,7 +166,7 @@ import { Text, View, motion } from '@ps5-react/core';
         Choice,
         {
           focusKey: `download-storage:${game.id}`,
-          nextFocusDown: nextDown,
+          nextFocusDown: job ? `download-queue:${game.id}` : nextDown,
           onPress: roots.length > 1 ? () => setStorage((index) => (index + 1) % roots.length) : null,
           text: [t2("download.saveTo", { drive: driveName(root) }), free[storage] != null ? t2("download.free", { size: formatBytes(free[storage]) }) : ""].filter(Boolean).join(" \xB7 ")
         }

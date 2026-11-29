@@ -1,7 +1,6 @@
 // 首页推荐位的手选名单（PS5 TitleID）。
 //
 // 名单本身沿用旧商店的编辑结果：这些 TitleID 在 NAS 库里同样成立，
-// 因此本地库中存在的"名作"依然会优先出现在 Spotlight 与「为你推荐」里；
 // 不在库里的 ID 会被自然跳过，不会留下空位。
 
 var FAMOUS = [
@@ -42,34 +41,20 @@ function buildPopular(games, famous, indie) {
   return shuffle([...head, ...middle, ...rest]);
 }
 
-// 每次库版本变化只挑一次，保证同一屏里 Spotlight 与滑轨看到的顺序一致。
-var cache = { version: -1, featured: [], popular: [] };
+// 每次库版本变化只挑一次，保证同一屏里的各条滑轨看到一致的顺序。
+var cache = { version: -1, popular: [] };
 
 function ensure(games, version) {
   if (cache.version === version) return cache;
-  const famous = picked(games, FAMOUS);
-  const indie = picked(games, INDIE);
-
-  // Spotlight：优先有 Hero 图的名作，不足时用库里其它有横版图的游戏补齐。
-  const chosen = new Set(famous);
-  const surprise = shuffle(
-    games.filter((game) => game.art.hero && game.genres.length && !chosen.has(game) && (game.art.logo || game.metacritic))
-  );
-  const featured = [...famous.filter((game) => game.art.hero).slice(0, 4), ...surprise.slice(0, 5)];
   cache = {
     version,
-    featured: shuffle(featured.length ? featured : games.filter((game) => game.art.hero).slice(0, 5)),
-    popular: buildPopular(games, famous, indie),
+    popular: buildPopular(games, picked(games, FAMOUS), picked(games, INDIE)),
   };
   return cache;
-}
-
-export function featuredFor(games, version) {
-  return ensure(games, version).featured;
 }
 
 export function popularFor(games, version) {
   return ensure(games, version).popular;
 }
 
-export { FAMOUS, INDIE, picked, shuffle };
+export { shuffle };

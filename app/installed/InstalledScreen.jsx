@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useT } from '../i18n/index.js';
 import { getGame } from '../state/catalog.js';
 import { refreshInstalled, uninstall, useInstalled } from '../state/installed.js';
+import { installQueue, useInstalls } from '../nas/queue.js';
 import { formatBytes } from '../state/size.js';
 import { Button2 } from '../ui/Button.jsx';
 import { ButtonHints } from '../ui/ButtonHints.jsx';
@@ -30,8 +31,8 @@ function Row({ title, game, autoFocus, busy, onOpen, onAsk }) {
   const removing = busy?.titleId === title.titleId && busy.state !== "failed";
   const failed = busy?.titleId === title.titleId && Boolean(busy.error);
   const detail = [
-    title.titleId,
-    game?.sizeBytes ? formatBytes(game.sizeBytes) : "",
+    title.path,
+    title.size ? formatBytes(title.size) : game?.sizeBytes ? formatBytes(game.sizeBytes) : "",
     title.patched ? t("installed.hasPatch") : "",
     title.dlc ? t("installed.hasDlc") : "",
   ].filter(Boolean);
@@ -80,9 +81,13 @@ function Row({ title, game, autoFocus, busy, onOpen, onAsk }) {
   );
 }
 
-function Confirm({ title, game, busy, onCancel, onConfirm }) {
+function Confirm({ title, game, busy, blocked, onCancel, onConfirm }) {
   const t = useT();
   const removing = busy?.titleId === title.titleId && busy.state !== "failed";
+  const where = [
+    title.path,
+    title.size ? formatBytes(title.size) : game?.sizeBytes ? formatBytes(game.sizeBytes) : "",
+  ].filter(Boolean).join(" \xB7 ");
   return (
     <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center", backgroundColor: "#000000d9" }}>
       <FocusScope trap autoFocus onBack={() => { onCancel(); return true; }}>
@@ -90,20 +95,34 @@ function Confirm({ title, game, busy, onCancel, onConfirm }) {
           <Text style={{ fontFamily: "Inter-Regular", fontSize: 34, fontWeight: 600, color: "#f2f2f3", lineHeight: 46, letterSpacing: -0.8 }}>
             {t("installed.confirm.title", { title: nameOf(title, game) })}
           </Text>
+          {where ? (
+            <Text style={{ fontFamily: "Inter-Regular", fontSize: 21, color: "#8a8a94", numberOfLines: 1, ellipsizeMode: "tail", lineHeight: 30 }}>
+              {where}
+            </Text>
+          ) : null}
           <Text style={{ fontFamily: "Inter-Regular", fontSize: 23, color: busy?.error ? "#f2f2f3" : "#a3a3ab", lineHeight: 34 }}>
-            {busy?.error ? busy.error : t("installed.confirm.detail")}
+            {busy?.error ? busy.error : blocked ? t("installed.error.installing") : t("installed.confirm.detail")}
           </Text>
           <View style={{ flexDirection: "row", gap: 12, paddingTop: 12 }}>
+            {blocked ? null : (
+              <Button2
+                variant="primary"
+                icon={removing ? "restart" : "trash"}
+                label={removing ? t("installed.removing") : t("installed.confirm.action")}
+                style={{ width: 380 }}
+                autoFocus
+                focusKey="installed:confirm"
+                onPress={removing ? undefined : onConfirm}
+              />
+            )}
             <Button2
-              variant="primary"
-              icon={removing ? "restart" : "trash"}
-              label={removing ? t("installed.removing") : t("installed.confirm.action")}
-              style={{ width: 380 }}
-              autoFocus
-              focusKey="installed:confirm"
-              onPress={removing ? undefined : onConfirm}
+              variant="secondary"
+              label={t("nas.close")}
+              style={{ width: blocked ? 380 : 240 }}
+              autoFocus={blocked}
+              focusKey="installed:cancel"
+              onPress={onCancel}
             />
-            <Button2 variant="secondary" label={t("nas.close")} style={{ width: 240 }} focusKey="installed:cancel" onPress={onCancel} />
           </View>
         </View>
       </FocusScope>
@@ -158,6 +177,9 @@ function Panel({ titles }) {
 export function InstalledScreen({ onBack, onOpenGame }) {
   const t = useT();
   const { titles } = useInstalled();
+  // 订阅队列：有安装任务在跑时，主机那边不接受卸载请求。
+  useInstalls();
+  const installing = installQueue.busy();
   const [asking, setAsking] = useState(null);
   const [busy, setBusy] = useState(null);
 
@@ -170,7 +192,13 @@ export function InstalledScreen({ onBack, onOpenGame }) {
       setBusy(null);
       setAsking(null);
     } catch (error) {
-      setBusy({ titleId: title.titleId, state: "failed", error: error?.message || String(error) });
+      const raw = error?.message || String(error);
+      // 主机的安装服务在忙别的时会拒绝卸载，抛的是英文系统消息，换成能读的一句。
+      setBusy({
+        titleId: title.titleId,
+        state: "failed",
+        error: /already installing/i.test(raw) ? t("installed.error.installing") : raw,
+      });
     }
   };
 
@@ -222,6 +250,7 @@ export function InstalledScreen({ onBack, onOpenGame }) {
           title={asking}
           game={getGame(asking.titleId)}
           busy={busy}
+          blocked={installing}
           onCancel={() => {
             setAsking(null);
             setBusy(null);

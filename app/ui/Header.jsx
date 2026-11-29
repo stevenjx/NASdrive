@@ -57,7 +57,7 @@ import { FocusScope, Text, View } from '@ps5-react/core';
       return true;
     };
     const onBack = () => {
-      if (!nav.pop()) nav.focusLater("spotlight:cta");
+      if (!nav.pop()) nav.focusLater("page");
       return true;
     };
     return /* @__PURE__ */ (0, jsxs)(FocusScope, { onAction, onBack, children: [
