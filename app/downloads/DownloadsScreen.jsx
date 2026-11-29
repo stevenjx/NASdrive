@@ -24,7 +24,9 @@ import { colors } from '../ui/colors.js';
 import { FileSystem, FocusScope, ScrollView, Text, View } from '@ps5-react/core';
 
   var LIVE = ["queued", "preparing", "downloading", "installing"];
-  var THUMB = { width: 54, height: 72, borderRadius: 4 };
+  // 封面和右侧文字块等高：标题 42 + 进度条 6 + 明细 30，加两道 15 的间距正好 108。
+  // 原来是 54×72，卡片左侧空出一大块，看着像封面没加载出来。
+  var THUMB = { width: 72, height: 108, borderRadius: 6 };
   var LIST_HINTS = [
     HINT.select,
     { button: "square", label: "installs.hint.cancel" },
@@ -99,7 +101,7 @@ import { FileSystem, FocusScope, ScrollView, Text, View } from '@ps5-react/core'
             {/* ProgressBar 按 1280 基准换算（内部 px()），这里传的是渲染像素宽度，要先用 logical() 折回去，
                 否则 870 会被放大 1.5 倍盖住右侧的按钮。 */}
             <ProgressBar fraction={done ? 1 : fraction} width={logical(870)} active={job.phase === "downloading" || job.phase === "installing"} />
-            <Text style={{ width: 870, fontFamily: "Inter-Regular", fontSize: 21, color: failed ? "#f2f2f3" : "#a3a3ab", numberOfLines: 2, ellipsizeMode: "tail", lineHeight: 30 }}>
+            <Text style={{ width: 870, fontFamily: "Inter-Regular", fontSize: 21, color: failed ? "#f2f2f3" : "#a3a3ab", numberOfLines: failed ? 3 : 2, ellipsizeMode: "tail", lineHeight: 30 }}>
               {failed && job.error ? job.error : detail}
             </Text>
           </View>

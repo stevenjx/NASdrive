@@ -76,6 +76,15 @@ function failure(code, message) {
   return error;
 }
 
+// 原生侧的失败串已经是「Packages.install <路径>: <原因> (0x码)」，runtime 又把它整个当成
+// 错误再包一层调用名，界面上就成了两遍「Packages.install …」。路径在卡片底部已经单独显示，
+// 这里只留原因和错误码——否则两行字全被路径占满，真正的原因和错误码一个字都看不到。
+var NATIVE_LABEL = /^(?:Packages\.(?:install|uninstall)\s[^:]*:\s*)+/;
+function reasonOf(message) {
+  const text = String(message || "").trim();
+  return text.replace(NATIVE_LABEL, "") || text;
+}
+
 /** 一条记录的落盘形状。没跑完的必须带上服务器地址与标题，否则重启后没法重新排队。 */
 function recordOf(job) {
   const record = {
@@ -350,9 +359,12 @@ export function createInstallQueue() {
         if (currentFile) await cleanup(currentFile);
         patch(next.id, { phase: "cancelled", error: "", errorCode: "", speed: 0, eta: 0, finishedAt: Date.now() });
       } else {
+        const message = error?.message || String(error);
+        // 完整串（含路径和错误码）留给日志，界面上只显示原因。
+        console.log(`[nas] ${next.titleId} 安装失败: ${message}`);
         patch(next.id, {
           phase: "error",
-          error: error?.message || String(error),
+          error: reasonOf(message),
           errorCode: code,
           speed: 0,
           eta: 0,
