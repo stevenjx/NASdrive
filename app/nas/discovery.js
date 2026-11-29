@@ -15,6 +15,9 @@ import { DEFAULT_PORT, ping } from "./api.js";
 export const DISCOVERY_PORT = 48620;
 export const PROBE = "NASDRIVE/2 DISCOVER ps5-manager";
 
+// 广播没收到应答时再发一次（UDP 不重传，丢包很常见）。
+var BROADCAST_ATTEMPTS = 2;
+
 var SETTINGS = "settings.json";
 
 function settings() {
@@ -35,6 +38,17 @@ export function cachedServer() {
     port: port > 0 && port <= 65535 ? port : DEFAULT_PORT,
     name: typeof saved.name === "string" ? saved.name : saved.host,
   };
+}
+
+/**
+ * 上次连上的地址，作为手动输入框的初值；没连过就是空串。
+ *
+ * 默认端口不写出来，少几个字符，用户改错位也少一点。
+ */
+export function cachedAddress() {
+  const server = cachedServer();
+  if (!server) return "";
+  return server.port === DEFAULT_PORT ? server.host : `${server.host}:${server.port}`;
 }
 
 export function rememberServer(server) {
@@ -72,28 +86,41 @@ function parseReply(reply) {
  * @returns {Promise<Array<{host, port, name, version?, api?, games?}>>}
  */
 export async function discoverServers({ timeoutMs = 1800, maxReplies = 8, signal } = {}) {
-  let replies;
-  try {
-    replies = await LocalNetwork.broadcast({
-      port: DISCOVERY_PORT,
-      message: PROBE,
-      timeoutMs,
-      maxReplies,
-      signal,
-    });
-  } catch (error) {
-    const failure = new Error(`broadcast failed: ${error?.message || error}`);
-    failure.code = "broadcast";
-    throw failure;
-  }
-
+  // 广播走 UDP，单包丢了就一条应答都收不到；服务端只应答、不主动广播，
+  // 所以没收到应答时再发一次，第二次超时缩短一点，两次加起来仍比让用户
+  // 去点「重新搜索」便宜。发送本身失败（没有可用网卡 / 广播被系统拒）才算错。
   const candidates = [];
   const seen = new Set();
-  for (const reply of replies) {
-    const candidate = parseReply(reply);
-    if (!candidate.host || seen.has(`${candidate.host}:${candidate.port}`)) continue;
-    seen.add(`${candidate.host}:${candidate.port}`);
-    candidates.push(candidate);
+  let sendFailure = null;
+  for (let attempt = 1; attempt <= BROADCAST_ATTEMPTS; attempt++) {
+    let replies;
+    try {
+      replies = await LocalNetwork.broadcast({
+        port: DISCOVERY_PORT,
+        message: PROBE,
+        timeoutMs: attempt === 1 ? timeoutMs : Math.round(timeoutMs * 0.7),
+        maxReplies,
+        signal,
+      });
+    } catch (error) {
+      sendFailure = error;
+      if (signal?.aborted) break;
+      continue;
+    }
+    sendFailure = null;
+    for (const reply of replies) {
+      const candidate = parseReply(reply);
+      if (!candidate.host || seen.has(`${candidate.host}:${candidate.port}`)) continue;
+      seen.add(`${candidate.host}:${candidate.port}`);
+      candidates.push(candidate);
+    }
+    if (candidates.length) break;
+  }
+
+  if (!candidates.length && sendFailure) {
+    const failure = new Error(`broadcast failed: ${sendFailure?.message || sendFailure}`);
+    failure.code = "broadcast";
+    throw failure;
   }
 
   // 并行复核：候选多时逐个等 2.5 秒会让"扫描"看起来卡住。

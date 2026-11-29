@@ -64,7 +64,11 @@ async function requestRaw(server, path, { signal, timeoutMs = 8000, maxBytes, he
 
 export async function requestJSON(server, path, options = {}) {
   const { url, response } = await requestRaw(server, path, options);
-  if (!response.ok) throw failure("http", `${url}: HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = failure("http", `${url}: HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   try {
     return await response.json();
   } catch (error) {
@@ -74,7 +78,17 @@ export async function requestJSON(server, path, options = {}) {
 
 /** 探活并校验身份：同网段别的服务也可能占着 8280，不能只看端口通。 */
 export async function ping(server, options = {}) {
-  const body = await requestJSON(server, "/api/overdrive/ping", { timeoutMs: 4000, ...options });
+  let body;
+  try {
+    body = await requestJSON(server, "/api/overdrive/ping", { timeoutMs: 4000, ...options });
+  } catch (error) {
+    // 旧版 ps5-manager 没有 /api/overdrive/*，回 404。这条要和「网络不通」分开报：
+    // 网络是通的、服务在跑，只是镜像太旧，用户该去更新而不是查路由。
+    if (error?.status === 404) {
+      throw failure("old-server", `${server.host}:${server.port} 没有 /api/overdrive/ping（HTTP 404），ps5-manager 需要更新`);
+    }
+    throw error;
+  }
   if (body?.service !== SERVICE) {
     throw failure("not-manager", `not a ps5-manager: ${server.host}:${server.port}`);
   }

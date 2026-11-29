@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { FocusScope, ScrollView, Text, View } from "@ps5-react/core";
 import { useT } from "../i18n/index.js";
 import { useLibrary } from "./library.js";
+import { cachedAddress } from "./discovery.js";
 import { formatBytes } from "../state/size.js";
 import { Keyboard } from "../search/Keyboard.jsx";
 import { Button2 as Button } from "../ui/Button.jsx";
@@ -54,6 +55,8 @@ function errorText(t, code, fallback) {
       return t("nas.error.timeout");
     case "not-manager":
       return t("nas.error.notManager");
+    case "old-server":
+      return t("nas.error.oldServer");
     case "http":
       return t("nas.error.http");
     default:
@@ -61,9 +64,9 @@ function errorText(t, code, fallback) {
   }
 }
 
-function AddressSheet({ onClose, onSubmit }) {
+function AddressSheet({ initial = "", onClose, onSubmit }) {
   const t = useT();
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(initial);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const submit = useCallback(async () => {
@@ -100,6 +103,10 @@ function AddressSheet({ onClose, onSubmit }) {
           <Text style={{ fontFamily: "Inter-Regular", fontSize: 30, fontWeight: 600, color: colors.fg, lineHeight: 42, letterSpacing: -0.75 }}>
             {t("nas.connect.address")}
           </Text>
+          {/* 自动发现失败的人只有这一条路，所以把「去哪抄地址」写在最显眼的位置。 */}
+          <Text style={{ fontFamily: "Inter-Regular", fontSize: 21, color: colors.muted, lineHeight: 30 }}>
+            {t("nas.connect.whereToFind")}
+          </Text>
           <View
             style={{
               height: 84,
@@ -134,7 +141,8 @@ function AddressSheet({ onClose, onSubmit }) {
 export function ServerScreen({ onBack, gate = false }) {
   const t = useT();
   const library = useLibrary();
-  const [manual, setManual] = useState(false);
+  // null = 没打开；字符串 = 打开并把上次连过的地址填进输入框（键盘有「清除」键，一按就空）。
+  const [manual, setManual] = useState(null);
   useHints(HINTS);
 
   const connected = Boolean(library.server);
@@ -181,7 +189,7 @@ export function ServerScreen({ onBack, gate = false }) {
               <Text style={{ fontFamily: "Inter-Regular", fontSize: 21, color: colors.subtle, lineHeight: 30 }}>{detail}</Text>
             </View>
             <Button variant="secondary" size="md" label={t("nas.rescan")} icon="restart" onPress={() => void library.scan()} focusKey="nas:rescan" />
-            <Button variant="secondary" size="md" label={t("nas.connect.manual")} icon="search" onPress={() => setManual(true)} focusKey="nas:manual" />
+            <Button variant="secondary" size="md" label={t("nas.connect.manual")} icon="search" onPress={() => setManual(cachedAddress())} focusKey="nas:manual" />
           </View>
 
           {connected ? (
@@ -210,6 +218,12 @@ export function ServerScreen({ onBack, gate = false }) {
                     ? errorText(t, library.errorCode, library.error)
                     : t("nas.empty.detail")}
               </Text>
+              {/* 后台还在自己重试，就别让人以为卡住了。 */}
+              {!scanning && library.retries > 0 ? (
+                <Text style={{ width: 820, textAlign: "center", fontFamily: "Inter-Regular", fontSize: 21, color: colors.subtle, lineHeight: 30 }}>
+                  {t("nas.retry.auto", { count: library.retries })}
+                </Text>
+              ) : null}
             </Card>
           )}
 
@@ -241,9 +255,10 @@ export function ServerScreen({ onBack, gate = false }) {
           ) : null}
         </ScrollView>
 
-        {manual ? (
+        {manual !== null ? (
           <AddressSheet
-            onClose={() => setManual(false)}
+            initial={manual}
+            onClose={() => setManual(null)}
             onSubmit={async (text) => {
               await library.addManual(text);
             }}
