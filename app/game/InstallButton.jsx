@@ -11,7 +11,7 @@ import { ProblemNote } from './DownloadProblem.jsx';
 import { formatPercent2 } from '../i18n/core.js';
 import { useT } from '../i18n/index.js';
 import { installQueue, useInstalls } from '../nas/queue.js';
-import { driveName, storageRoots } from '../state/downloads.js';
+import { driveName, installRoots } from '../state/downloads.js';
 import { useNavActions } from '../state/nav.jsx';
 import { formatBytes, formatDuration, formatSpeed } from '../state/size.js';
 import { MARGIN2 } from '../state/space.js';
@@ -78,7 +78,7 @@ import { FocusScope, Text, View, motion } from '@ps5-react/core';
     const { push, focusLater } = useNavActions();
     const [roots] = useState(() => {
       try {
-        return storageRoots();
+        return installRoots();
       } catch {
         return ["/data"];
       }

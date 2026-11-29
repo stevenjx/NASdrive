@@ -9,7 +9,7 @@
 import { Downloads, FileSystem, Packages, Platform } from "@ps5-react/core";
 import { loadList, saveList } from "../state/saved.js";
 import { MARGIN2 } from "../state/space.js";
-import { storageRoots } from "../state/downloads.js";
+import { installRoots } from "../state/downloads.js";
 import { releases as fetchReleases } from "./api.js";
 
 var FOLDER = "nasdrive-install";
@@ -38,9 +38,10 @@ function freeBytes(root) {
   }
 }
 
+// 只列主机安装服务认得的盘（内置 / USB）。M.2 扩展盘上的包主机不读，见 installRoots 的注释。
 function roots() {
   try {
-    const list = storageRoots();
+    const list = installRoots();
     return Array.isArray(list) && list.length ? list : ["/data"];
   } catch {
     return ["/data"];

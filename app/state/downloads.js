@@ -30,4 +30,14 @@ import { FileSystem, Http, Platform } from '@ps5-react/core';
     return consoleRoots(() => FileSystem.mounts());
   }
 
-export { driveName, freeBytes, shadowMountUp, storageRoots };
+  // 能放安装包的盘。
+  //
+  // 主机安装服务读不到 /mnt/ext* 上的包：同一款游戏放在 /data 能装，放在 M.2（/mnt/ext1）
+  // 一律被拒——它能往 M.2 装，但不会从 M.2 读源文件。装完在系统设置里「移动到 M.2」是通的，
+  // 所以选盘只列内置存储和 USB 盘，别让人选一块必然失败的盘。
+  var EXTENDED = /^\/mnt\/ext\d+$/;
+  function installRoots() {
+    return storageRoots().filter((root) => !EXTENDED.test(root));
+  }
+
+export { driveName, freeBytes, installRoots, shadowMountUp, storageRoots };
