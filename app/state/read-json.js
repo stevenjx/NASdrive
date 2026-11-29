@@ -33,7 +33,6 @@
   var SAVED_FILES = {
     "settings.json": isRecord,
     "wishlist.json": isStringList,
-    "recent.json": isStringList,
     "searches.json": isStringList,
     "installs.json": isInstallList
   };

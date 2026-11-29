@@ -35,11 +35,10 @@ TABS = [
     ("nav:files", "06-files"),
 ]
 
-# 卡片 key 是 popular:PPSA03016 / recent:PPSA03016 / card:CUSA12345；
-# popular:all 是「See all」标题，不算。
-CARD_KEY = re.compile(r"^(?:card|popular|recent):[A-Z]{4}\d{5}$")
+# 能点开详情的 key：榜单行 chart:rating:PPSA03016 / 网格卡片 card:CUSA12345。
+CARD_KEY = re.compile(r"^(?:card|chart):")
 
-# snapshot 的一行：@e13  "AAVG ..." key=popular:PPSA03016 [32,242 152x299]
+# snapshot 的一行：@e13  "AAVG ..." key=card:PPSA03016 [32,242 152x299]
 ELEMENT = re.compile(r'key=(\S+)\s+\[(-?\d+),(-?\d+) (\d+)x(\d+)\]')
 
 NOISE = ("[PS5-REACT] frame:", "[PS5-REACT] images:", "[PS5-REACT] slow frame:", "[pad]")

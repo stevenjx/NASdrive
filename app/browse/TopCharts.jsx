@@ -9,7 +9,6 @@ import { prefetchWhenSettled } from '../game/art.js';
 import { latin, useLocale, useT } from '../i18n/index.js';
 import { NO_FILTERS, formatDate3, sortGames, sortLabel, useCatalogGames, useCatalogVersion } from '../state/catalog.js';
 import { formatSize } from '../state/size.js';
-import { shuffle } from './picks.js';
 import { useNavActions } from '../state/nav.jsx';
 import { useShowLibrary } from '../ui/useSections.js';
 import { Cover } from '../ui/Cover.jsx';
@@ -21,6 +20,14 @@ import { Text, View } from '@ps5-react/core';
   var TOP = 15;
   var CHARTS = ["rating", "newest", "size"];
   var thumb = { width: 66, height: 87, borderRadius: 9 };
+  // 每张榜单取前 15 名再随机抽 5 个：同一批游戏每次进首页顺序都不一样。
+  function shuffle(list) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }
   function Detail({ chart, game }) {
     useT();
     if (chart === "rating") {

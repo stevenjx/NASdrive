@@ -1,4 +1,4 @@
-// Discover 首页：推荐滑轨 + 榜单 + 类型专区 + 完整库网格。
+// Discover 首页：类型专区 + 榜单 + 完整库网格。
 //
 // 顶部是一条"本地库"提示，告诉用户这些游戏来自哪台 NAS；
 // 「正在安装」不占内容流，固定在右上角。
@@ -11,8 +11,6 @@ import { ContinueRow } from './ContinueRow.jsx';
 import { FilterDrawer } from './FilterDrawer.jsx';
 import { GenreRail } from './GenreRail.jsx';
 import { PageHints } from './PageHints.jsx';
-import { PopularRail } from './PopularRail.jsx';
-import { RecentRow } from './RecentRow.jsx';
 import { TopCharts } from './TopCharts.jsx';
 import { useT } from '../i18n/index.js';
 import { useLibrary } from '../nas/library.js';
@@ -60,8 +58,6 @@ import { FocusScope, ScrollView, Text, View } from '@ps5-react/core';
           /* @__PURE__ */ (0, jsx)(ServerNotice, {}),
           games > 0 ? null : /* @__PURE__ */ (0, jsx)(EmptyLibrary, {})
         ] }),
-        games > 0 ? /* @__PURE__ */ (0, jsx)(PopularRail, {}) : null,
-        games > 0 ? /* @__PURE__ */ (0, jsx)(RecentRow, {}) : null,
         games > 0 ? /* @__PURE__ */ (0, jsx)(GenreRail, {}) : null,
         games > 0 ? /* @__PURE__ */ (0, jsx)(TopCharts, {}) : null,
         games > 0 ? /* @__PURE__ */ (0, jsx)(Catalog, { onOpenFilters }) : null,

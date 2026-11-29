@@ -22,7 +22,7 @@ import { glide } from '../ui/ProgressBar.jsx';
 import { Shine } from '../ui/Shine.jsx';
 import { colors } from '../ui/colors.js';
 import { EASE_OUT } from '../ui/ease.js';
-import { Text, View, motion } from '@ps5-react/core';
+import { FocusScope, Text, View, motion } from '@ps5-react/core';
 
   var WIDTH6 = 272;
   var BUSY = ["preparing", "downloading", "installing"];
@@ -52,10 +52,30 @@ import { Text, View, motion } from '@ps5-react/core';
     }
   }
 
+  // 选盘列表的一行：和 Choice 同一套边框，右端换成勾。
+  function StorageRow({ game, option, index, free, checked, autoFocus, onPress }) {
+    const t2 = useT();
+    const detail = [driveName(option), free != null ? t2("download.free", { size: formatBytes(free) }) : ""].filter(Boolean).join(" \xB7 ");
+    return /* @__PURE__ */ (0, jsxs)(View, {
+      focusKey: `download-drive:${game.id}:${index}`,
+      autoFocus,
+      onPress,
+      style: (_state) => [
+        { position: "relative", flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 9, borderWidth: 2, borderColor: checked ? "#3d3d45" : "#2a2a2f", paddingHorizontal: 18, paddingVertical: 12 },
+        _state.focused ? { backgroundColor: "#212125" } : null
+      ],
+      children: [
+        /* @__PURE__ */ (0, jsx)(FocusRing, {}),
+        /* @__PURE__ */ (0, jsx)(Text, { style: { flex: 1, fontFamily: "Inter-Regular", fontSize: 21, color: checked ? "#f2f2f3" : "#a3a3ab", numberOfLines: 1, ellipsizeMode: "tail", lineHeight: 30 }, children: detail }),
+        checked ? /* @__PURE__ */ (0, jsx)(Icon, { name: "check", color: colors.fg }) : null
+      ]
+    });
+  }
+
   export function InstallButton({ game, start, nextDown }) {
     const t2 = useT();
     const jobs = useInstalls();
-    const { push } = useNavActions();
+    const { push, focusLater } = useNavActions();
     const [roots] = useState(() => {
       try {
         return storageRoots();
@@ -64,6 +84,9 @@ import { Text, View, motion } from '@ps5-react/core';
       }
     });
     const [storage, setStorage] = useState(0);
+    // 安装位置：按 X 展开列表，上下选。原来是按一次换一块盘，盘多了就得按好几下，
+    // 而且看不到还有哪些盘、每块还剩多少。
+    const [picking, setPicking] = useState(false);
     const [failure, setFailure] = useState("");
     const free = useFreeSpace(roots, "idle", true);
     const root = roots[storage] ?? roots[0];
@@ -78,6 +101,11 @@ import { Text, View, motion } from '@ps5-react/core';
     const need = game.sizeBytes || 0;
     const lacking = !job && need > 0 && free[storage] != null && free[storage] < need + MARGIN2;
 
+    // 收起列表并把焦点放回「保存到」那一行：展开的行一消失，焦点就没人接了。
+    const closePicker = () => {
+      setPicking(false);
+      focusLater(`download-storage:${game.id}`);
+    };
     const begin = () => {
       setFailure("");
       // 把选中的盘一起交给队列：临时包就落在那块盘上，装完再删掉。
@@ -163,15 +191,35 @@ import { Text, View, motion } from '@ps5-react/core';
       ] }),
       transfer ? /* @__PURE__ */ (0, jsx)(Text, { style: { fontFamily: "Inter-Regular", fontSize: 21, color: "#a3a3ab", lineHeight: 30 }, children: transfer }) : null,
       problem ? /* @__PURE__ */ (0, jsx)(ProblemNote, { title: problem.title, action: problem.action }) : null,
-      /* @__PURE__ */ (0, jsx)(
-        Choice,
-        {
-          focusKey: `download-storage:${game.id}`,
-          nextFocusDown: job ? `download-queue:${game.id}` : nextDown,
-          onPress: roots.length > 1 ? () => setStorage((index) => (index + 1) % roots.length) : null,
-          text: [t2("download.saveTo", { drive: driveName(root) }), free[storage] != null ? t2("download.free", { size: formatBytes(free[storage]) }) : ""].filter(Boolean).join(" \xB7 ")
-        }
-      ),
+      /* @__PURE__ */ (0, jsxs)(View, { style: { gap: 6 }, children: [
+        /* @__PURE__ */ (0, jsx)(
+          Choice,
+          {
+            focusKey: `download-storage:${game.id}`,
+            nextFocusDown: picking ? `download-drive:${game.id}:0` : job ? `download-queue:${game.id}` : nextDown,
+            selected: picking,
+            onPress: roots.length > 1 ? () => (picking ? closePicker() : setPicking(true)) : null,
+            text: [t2("download.saveTo", { drive: driveName(root) }), free[storage] != null ? t2("download.free", { size: formatBytes(free[storage]) }) : ""].filter(Boolean).join(" \xB7 ")
+          }
+        ),
+        // 展开的列表就地长在这一行下面：详情页整个在 ScrollView 里，绝对定位的下拉会被滚动容器挡住、也拿不到焦点。
+        picking && roots.length > 1 ? /* @__PURE__ */ (0, jsx)(FocusScope, { trap: true, wrap: true, onBack: () => (closePicker(), true), children: /* @__PURE__ */ (0, jsx)(View, { style: { gap: 6 }, children: roots.map((option, index) => /* @__PURE__ */ (0, jsx)(
+          StorageRow,
+          {
+            game,
+            option,
+            index,
+            free: free[index],
+            checked: index === storage,
+            autoFocus: index === storage,
+            onPress: () => {
+              setStorage(index);
+              closePicker();
+            }
+          },
+          option
+        )) }) }) : null
+      ] }),
       /* @__PURE__ */ (0, jsx)(Choice, { text: packages }),
       job ? /* @__PURE__ */ (0, jsx)(TextAction, { focusKey: `download-queue:${game.id}`, nextFocusDown: nextDown, text: t2("download.openQueue"), onPress: () => push({ name: "downloads" }, `download-queue:${game.id}`) }) : null
     ] });

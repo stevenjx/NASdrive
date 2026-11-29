@@ -9,7 +9,7 @@ import { useFocus } from '@ps5-react/core';
   var CARDS = [HINT.select, HINT.favorite, HINT.top, HINT.sections];
   function hintsFor(key) {
     if (/^(card|catalog|chip):/.test(key)) return CATALOG;
-    if (/^(popular|recent|continue):/.test(key) && !key.endsWith(":all")) return CARDS;
+    if (/^continue:/.test(key) && !key.endsWith(":all")) return CARDS;
     return null;
   }
   function PageHints() {

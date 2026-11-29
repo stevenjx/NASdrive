@@ -164,8 +164,8 @@ def restore_state(state):
     if not state:
         return False
     kind, value = state
-    # 「最近浏览」一定包含刚看的那款，比随机的「You might like」靠谱。
-    wanted = (f"recent:{value}", f"popular:{value}", f"card:{value}") if kind == "detail" else (value,)
+    # 榜单行和网格卡片都能点开同一款游戏，取屏幕上先找到的那个。
+    wanted = (f"card:{value}",) if kind == "detail" else (value,)
     deadline = time.time() + 5
     while time.time() < deadline:
         try:
