@@ -82,7 +82,14 @@ static int fail(unsigned code, const char* reason) {
 }
 
 // This program runs with every right, so it installs only a .pkg or .fpkg named plainly under a drive's root.
+// An http(s) URL is also taken: the service downloads it itself, which is the only way to install a
+// package that sits on extended storage — the service refuses to read one there.
+static int is_url(const char* path) {
+  return !strncmp(path, "http://", 7) || !strncmp(path, "https://", 8);
+}
+
 static int allowed(const char* path) {
+  if (is_url(path)) return 1;
   const size_t length = strlen(path);
   return (!strncmp(path, "/data/", 6) || !strncmp(path, "/mnt/usb", 8) || !strncmp(path, "/mnt/ext", 8))
     && ((length > 4 && !strcmp(path + length - 4, ".pkg")) || (length > 5 && !strcmp(path + length - 5, ".fpkg")))
@@ -97,16 +104,19 @@ int main(void) {
 
   // A PS4 PKG starts with \x7FCNT and names its content ID at 0x40. A PS5 one starts with \x7FFIH,
   // whose header has no content ID field: it goes to the service with none, and the service answers
-  // with the ID it read (as BFpilot does, verified there on 11.60).
-  char header[0x40 + 36 + 1] = {0};
-  const int file = open(path, O_RDONLY);
-  if (file < 0) return fail(0, "The package could not be opened.");
-  const ssize_t got = read(file, header, sizeof header - 1);
-  close(file);
-  const int ps5 = got == (ssize_t)sizeof header - 1 && !memcmp(header, "\x7F" "FIH", 4);
-  if (got != (ssize_t)sizeof header - 1 || (!ps5 && memcmp(header, "\x7F" "CNT", 4))) return fail(0, "The file is not a PKG.");
+  // with the ID it read (as BFpilot does, verified there on 11.60). A URL is not read here at all:
+  // the service downloads it, and it answers with the ID it finds there.
   char content_id[37] = {0};
-  if (!ps5) memcpy(content_id, header + 0x40, 36);
+  if (!is_url(path)) {
+    char header[0x40 + 36 + 1] = {0};
+    const int file = open(path, O_RDONLY);
+    if (file < 0) return fail(0, "The package could not be opened.");
+    const ssize_t got = read(file, header, sizeof header - 1);
+    close(file);
+    const int ps5 = got == (ssize_t)sizeof header - 1 && !memcmp(header, "\x7F" "FIH", 4);
+    if (got != (ssize_t)sizeof header - 1 || (!ps5 && memcmp(header, "\x7F" "CNT", 4))) return fail(0, "The file is not a PKG.");
+    if (!ps5) memcpy(content_id, header + 0x40, 36);
+  }
   say("ready\n");
 
   (void)sceUserServiceInitialize(NULL);
@@ -114,7 +124,7 @@ int main(void) {
   if (result) return fail((unsigned)result, "The install library could not be loaded.");
   if ((result = initialize())) return fail((unsigned)result, "The install service did not start.");
 
-  // The service reads internal-drive packages through its /user view of /data.
+  // The service reads internal-drive packages through its /user view of /data. A URL goes as it is.
   char uri[1100];
   snprintf(uri, sizeof uri, strncmp(path, "/data/", 6) ? "%s" : "/user%s", path);
   MetaInfo meta;

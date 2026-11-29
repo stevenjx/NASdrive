@@ -7,15 +7,29 @@
 #include <cstring>
 
 namespace {
-// The installer runs with every right, so it takes only a plainly written .pkg or .fpkg on a drive.
+// An http(s) URL is taken as well: the install service downloads it itself, which is the only way to
+// install a package that sits on extended storage — the service refuses to read one there.
+bool package_url(const char* input, std::size_t length) {
+  return (length > 7 && !std::strncmp(input, "http://", 7)) || (length > 8 && !std::strncmp(input, "https://", 8));
+}
+
+// The installer runs with every right, so it takes only a plainly written .pkg or .fpkg on a drive,
+// or an http(s) URL for the service to fetch.
 bool package_path(JSContext* ctx, JSValueConst value, std::string& out) {
   if (!JS_IsString(value)) return false;
   std::size_t length = 0;
   const char* input = JS_ToCStringLen(ctx, &length, value);
   if (!input) return false;
+  const bool clean = !std::memchr(input, 0, length);
+  // A URL is not resolved against the app's roots; the payload's line buffer is 1024 bytes.
+  if (package_url(input, length)) {
+    if (clean && length < 1024) out.assign(input, length);
+    JS_FreeCString(ctx, input);
+    return !out.empty();
+  }
   char resolved[PATH_MAX];
   const bool package = (length > 4 && !std::strcmp(input + length - 4, ".pkg")) || (length > 5 && !std::strcmp(input + length - 5, ".fpkg"));
-  const bool ok = package && length < PATH_MAX && !std::memchr(input, 0, length) &&
+  const bool ok = package && length < PATH_MAX && clean &&
                   !std::strstr(input, "/../") && host::resolve_path(input, resolved, sizeof resolved) &&
                   (!std::strncmp(resolved, "/data/", 6) || !std::strncmp(resolved, "/mnt/usb", 8) || !std::strncmp(resolved, "/mnt/ext", 8));
   if (ok) out = resolved;
@@ -25,7 +39,7 @@ bool package_path(JSContext* ctx, JSValueConst value, std::string& out) {
 JSValue install(JSContext* ctx, JSValueConst, int argc, JSValueConst* argv) {
   std::string path;
   if (argc < 1 || !package_path(ctx, argv[0], path))
-    return JS_ThrowTypeError(ctx, "packages.install: expected a .pkg or .fpkg path under /data, /mnt/usb or /mnt/ext");
+    return JS_ThrowTypeError(ctx, "packages.install: expected a .pkg or .fpkg path under /data, /mnt/usb or /mnt/ext, or an http(s) URL");
   std::string name;
   if (argc > 1 && JS_IsString(argv[1])) {
     const char* value = JS_ToCString(ctx, argv[1]);

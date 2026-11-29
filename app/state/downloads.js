@@ -30,14 +30,18 @@ import { FileSystem, Http, Platform } from '@ps5-react/core';
     return consoleRoots(() => FileSystem.mounts());
   }
 
-  // 能放安装包的盘。
-  //
   // 主机安装服务读不到 /mnt/ext* 上的包：同一款游戏放在 /data 能装，放在 M.2（/mnt/ext1）
-  // 一律被拒——它能往 M.2 装，但不会从 M.2 读源文件。装完在系统设置里「移动到 M.2」是通的，
-  // 所以选盘只列内置存储和 USB 盘，别让人选一块必然失败的盘。
+  // 一律被拒（0x80B21106）——它能往 M.2 装，但不会从 M.2 读源文件。
+  // 所以自动挑盘只在内置和 USB 里挑；用户明确选了扩展盘时改走「把 NAS 地址交给主机下载」，
+  // 那条路上不落包，见 canReadPackage。
   var EXTENDED = /^\/mnt\/ext\d+$/;
   function installRoots() {
     return storageRoots().filter((root) => !EXTENDED.test(root));
   }
 
-export { driveName, freeBytes, installRoots, shadowMountUp, storageRoots };
+  /** 主机安装服务能不能直接读这块盘上的包（扩展存储不能，见上）。 */
+  function canReadPackage(root) {
+    return !EXTENDED.test(String(root || ""));
+  }
+
+export { canReadPackage, driveName, freeBytes, installRoots, shadowMountUp, storageRoots };

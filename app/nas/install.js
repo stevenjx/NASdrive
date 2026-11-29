@@ -9,7 +9,7 @@
 import { Downloads, FileSystem, Packages, Platform } from "@ps5-react/core";
 import { loadList, saveList } from "../state/saved.js";
 import { MARGIN2 } from "../state/space.js";
-import { installRoots } from "../state/downloads.js";
+import { canReadPackage, installRoots } from "../state/downloads.js";
 import { releases as fetchReleases } from "./api.js";
 
 var FOLDER = "nasdrive-install";
@@ -54,8 +54,11 @@ function roots() {
  * preferred 是用户在详情页选的那块盘：选了就只在它上面落包，空间不够直接报错，不换盘。
  * 选盘本来就是为了把几十 GB 的临时包放到别的盘去，悄悄换回内置等于没选。
  * 没指定（网页端下发安装命令，那边没有选盘的地方）时才按老规矩：内置 /data 优先。
+ *
+ * 例外是扩展存储：那里不落包（见 installFromURL），所以既不看它的剩余空间，也不要求它挂载着。
  */
 function pickRoot(bytes, preferred) {
+  if (preferred && !canReadPackage(preferred)) return { root: preferred, free: freeBytes(preferred) };
   const need = bytes + MARGIN2;
   const list = roots();
   const order = preferred && list.includes(preferred) ? [preferred] : list;
@@ -257,9 +260,42 @@ export function createInstallQueue() {
     });
   };
 
+  // 扩展存储（M.2 / USB 扩展盘）上的包主机安装服务不读——同一个包放 /data 能装，放 /mnt/ext1
+  // 会被拒（0x80B21106）。但它自己会去下载 http 地址，所以这些盘上不落包，直接把 NAS 的地址
+  // 交给它：包不落地、不占本机空间，也不用管那块盘能不能当安装来源。
+  async function installFromURL(ctx, release, index, baseBytes) {
+    const size = Number(release.size_bytes) || 0;
+    // 主机一边取一边装，速度要从头量。
+    resetMeter();
+    patch(ctx.id, {
+      phase: "installing",
+      step: index + 1,
+      file: release.url,
+      received: 0,
+      bytes: size,
+      fraction: ctx.totalBytes ? baseBytes / ctx.totalBytes : 0,
+      speed: 0,
+      eta: 0,
+    });
+
+    const install = Packages.install({ path: release.url, name: release.title || ctx.title });
+    task = install;
+    install.subscribe((progress) => {
+      const written = Number(progress.written) || 0;
+      const total = Number(progress.total) || size;
+      // written 是主机已经取到的字节，与本地下载阶段同一套坐标。
+      const position = baseBytes + (total ? (written / total) * size : 0);
+      reportProgress(ctx.id, position, ctx.totalBytes, { received: written, bytes: total });
+    });
+    await install.done;
+    task = null;
+    return size;
+  }
+
   // ctx 是本次运行的不变量（目标盘、总字节、标题），与 jobs 数组里的可变更新解耦：
   // patch() 会替换数组里的对象，直接读 job 字段会读到旧值。
   async function installOne(ctx, release, index, baseBytes) {
+    if (!canReadPackage(ctx.root)) return installFromURL(ctx, release, index, baseBytes);
     const dir = `${ctx.root}/${FOLDER}/${safeSegment(ctx.titleId)}`;
     const path = `${dir}/${fileName(release, ctx.titleId)}`;
     currentFile = path;

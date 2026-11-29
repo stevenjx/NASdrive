@@ -50,6 +50,7 @@
   "download.fileLink": "文件链接",
   "download.fileLinkDetail": "请输入文件本身的链接，即通过主机验证后开始下载的那个链接，而不是网页地址。",
   "download.free": "可用 {size}",
+  "download.direct": "从 NAS 直装",
   "download.moreOptions": "更多选项",
   "download.noFit": "此存储设备放不下",
   "download.openQueue": "打开下载",

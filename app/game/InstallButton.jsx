@@ -11,7 +11,7 @@ import { ProblemNote } from './DownloadProblem.jsx';
 import { formatPercent2 } from '../i18n/core.js';
 import { useT } from '../i18n/index.js';
 import { installQueue, useInstalls } from '../nas/queue.js';
-import { driveName, installRoots } from '../state/downloads.js';
+import { driveName, canReadPackage, storageRoots } from '../state/downloads.js';
 import { useNavActions } from '../state/nav.jsx';
 import { formatBytes, formatDuration, formatSpeed } from '../state/size.js';
 import { MARGIN2 } from '../state/space.js';
@@ -52,10 +52,17 @@ import { FocusScope, Text, View, motion } from '@ps5-react/core';
     }
   }
 
+  // 选盘那一行与展开列表共用的说明。扩展盘上不落包（主机自己去 NAS 取），写「直装」比写
+  // 剩余空间有用——那里根本不会写入；「保存到」三个字也就跟着不适用了。
+  function driveDetail(t2, option, free) {
+    if (!canReadPackage(option)) return [driveName(option), t2("download.direct")].join(" \xB7 ");
+    return [driveName(option), free != null ? t2("download.free", { size: formatBytes(free) }) : ""].filter(Boolean).join(" \xB7 ");
+  }
+
   // 选盘列表的一行：和 Choice 同一套边框，右端换成勾。
   function StorageRow({ game, option, index, free, checked, autoFocus, onPress }) {
     const t2 = useT();
-    const detail = [driveName(option), free != null ? t2("download.free", { size: formatBytes(free) }) : ""].filter(Boolean).join(" \xB7 ");
+    const detail = driveDetail(t2, option, free);
     return /* @__PURE__ */ (0, jsxs)(View, {
       focusKey: `download-drive:${game.id}:${index}`,
       autoFocus,
@@ -78,7 +85,7 @@ import { FocusScope, Text, View, motion } from '@ps5-react/core';
     const { push, focusLater } = useNavActions();
     const [roots] = useState(() => {
       try {
-        return installRoots();
+        return storageRoots();
       } catch {
         return ["/data"];
       }
@@ -99,7 +106,8 @@ import { FocusScope, Text, View, motion } from '@ps5-react/core';
     const failed = job?.phase === "error";
     const fraction = job ? Math.max(0, Math.min(1, job.fraction || 0)) : 0;
     const need = game.sizeBytes || 0;
-    const lacking = !job && need > 0 && free[storage] != null && free[storage] < need + MARGIN2;
+    // 扩展盘上不落包，没有「装不下」这回事（游戏装到哪由主机自己的默认位置决定）。
+    const lacking = !job && need > 0 && canReadPackage(root) && free[storage] != null && free[storage] < need + MARGIN2;
 
     // 收起列表并把焦点放回「保存到」那一行：展开的行一消失，焦点就没人接了。
     const closePicker = () => {
@@ -199,7 +207,9 @@ import { FocusScope, Text, View, motion } from '@ps5-react/core';
             nextFocusDown: picking ? `download-drive:${game.id}:0` : job ? `download-queue:${game.id}` : nextDown,
             selected: picking,
             onPress: roots.length > 1 ? () => (picking ? closePicker() : setPicking(true)) : null,
-            text: [t2("download.saveTo", { drive: driveName(root) }), free[storage] != null ? t2("download.free", { size: formatBytes(free[storage]) }) : ""].filter(Boolean).join(" \xB7 ")
+            text: canReadPackage(root)
+              ? [t2("download.saveTo", { drive: driveName(root) }), free[storage] != null ? t2("download.free", { size: formatBytes(free[storage]) }) : ""].filter(Boolean).join(" \xB7 ")
+              : driveDetail(t2, root, free[storage])
           }
         ),
         // 展开的列表就地长在这一行下面：详情页整个在 ScrollView 里，绝对定位的下拉会被滚动容器挡住、也拿不到焦点。

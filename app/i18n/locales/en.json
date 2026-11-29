@@ -50,6 +50,7 @@
     "download.fileLink": "File link",
     "download.fileLinkDetail": "Type the link of the file itself, the one that starts the download after the host's check, not the page address.",
     "download.free": "{size} free",
+    "download.direct": "From the NAS",
     "download.moreOptions": "More options",
     "download.noFit": "Doesn't fit on this drive",
     "download.openQueue": "Open Downloads",
