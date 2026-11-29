@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { FileSystem, Packages, Platform } from '@ps5-react/core';
 import { toSimplified } from '../i18n/tradsimp.js';
 import { installQueue } from '../nas/queue.js';
+import { titleFromSfo } from './sfo.js';
 
 const DESKTOP = Platform.OS === 'desktop';
 // 桌面上没有 /user，把同一套目录结构放进 app 沙箱，预览里也能把整个流程走完。
@@ -38,12 +39,32 @@ function names(kind) {
   }
 }
 
-/** 主机在 appmeta 的 param.json 里留着首页显示的名字，库里没有的标题靠它。 */
-function hostName(titleId) {
+/** 读不到就当没有——缺文件在真机上很常见，不该让整次扫描停下来。 */
+function readText(path) {
   try {
-    const name = JSON.parse(FileSystem.readFile(`${BASE}/appmeta/${titleId}/param.json`))?.titleName;
-    if (typeof name === 'string' && name.trim()) return toSimplified(name.trim());
-  } catch {}
+    return FileSystem.readFile(path);
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 主机自己记着标题名，只是放法不止一种：PS5 在 param.json 里给首页显示的名字，PS4 只有二进制
+ * 的 param.sfo。目录也有两处——appmeta 是安装服务生成的，而 ShadowMount 注册的目录挂载标题
+ * 未必有，它的 sce_sys 就在本体目录里。四处都找一遍，库里的名字优先于这里（见 nameOf）。
+ */
+function hostName(titleId) {
+  for (const base of [`${BASE}/appmeta/${titleId}`, `${BASE}/app/${titleId}/sce_sys`]) {
+    const json = readText(`${base}/param.json`);
+    if (json) {
+      try {
+        const name = JSON.parse(json).titleName;
+        if (typeof name === 'string' && name.trim()) return toSimplified(name.trim());
+      } catch {}
+    }
+    const sfo = titleFromSfo(readText(`${base}/param.sfo`));
+    if (sfo) return toSimplified(sfo);
+  }
   return '';
 }
 
